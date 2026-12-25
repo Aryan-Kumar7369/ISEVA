@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchWithTimeout, getSarvamAuthHeaders } from "@/lib/sarvam";
 
-export const runtime = "nodejs";
-
 const MAX_TTS_CHARS = 1200; // Guardrail: never read long code/lectures aloud
 
 function parseBase64AudioField(raw: string): {
