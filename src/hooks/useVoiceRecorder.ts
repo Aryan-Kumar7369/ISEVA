@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { convertBlobToWav } from "@/lib/audio";
 
 function pickSupportedMimeType(): string {
   if (
@@ -124,13 +125,28 @@ export function useVoiceRecorder() {
     }
 
     return new Promise((resolve) => {
-      recorder.onstop = () => {
-        const finalType = mimeRef.current || "audio/webm";
-        const blob = new Blob(chunksRef.current, { type: finalType });
-        const filename = `iseva-turn.${extensionForMime(finalType)}`;
+      recorder.onstop = async () => {
+        const rawType =
+          (mimeRef.current || "audio/webm").split(";")[0].trim() || "audio/webm";
+        const rawBlob = new Blob(chunksRef.current, { type: rawType });
         chunksRef.current = [];
         releaseResources();
-        resolve(blob.size > 0 ? { blob, filename } : null);
+
+        if (rawBlob.size === 0) {
+          resolve(null);
+          return;
+        }
+
+        try {
+          const wavBlob = await convertBlobToWav(rawBlob);
+          resolve({ blob: wavBlob, filename: "iseva-turn.wav" });
+        } catch {
+          // Fallback with codec parameter already stripped
+          resolve({
+            blob: rawBlob,
+            filename: `iseva-turn.${extensionForMime(rawType)}`,
+          });
+        }
       };
       recorder.stop();
     });

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchWithTimeout, getSarvamAuthHeaders } from "@/lib/sarvam";
 
-export const runtime = "nodejs";
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -45,9 +44,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Forward audio as multipart/form-data (verify field names against your current Sarvam STT docs)
+
+// Strip parameters like ";codecs=opus" so strict MIME allowlists don't reject the upload
+  const cleanMime =
+    (audio.type || "audio/wav").split(";")[0].trim() || "audio/wav";
+  const fileBuffer = await audio.arrayBuffer();
+  const cleanFile = new File([fileBuffer], audio.name || "recording.wav", {
+    type: cleanMime,
+  });
+
   const upstream = new FormData();
-  upstream.append("file", audio, audio.name || "recording.webm");
+  upstream.append("file", cleanFile);
 
   const sttModel = process.env.SARVAM_STT_MODEL?.trim();
   if (sttModel) upstream.append("model", sttModel);
