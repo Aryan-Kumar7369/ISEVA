@@ -1,31 +1,38 @@
 import Link from "next/link";
-import { ArrowLeft, Mic } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { VoiceLoopConsole } from "@/components/workspace/VoiceLoopConsole";
 
-export default function WorkspaceStubPage() {
+export default function WorkspacePage() {
   return (
-    <main className="min-h-screen bg-canvas text-ink flex flex-col items-center justify-center px-6">
-      <div className="w-full max-w-lg rounded-2xl border border-hairline bg-surface p-8 text-center">
-        <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
-          <Mic className="h-5 w-5" />
+    <div className="min-h-screen bg-canvas text-ink">
+      <header className="sticky top-0 z-40 border-b border-hairline bg-canvas/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-xs font-medium text-muted transition hover:border-ink/30 hover:text-ink"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Home
+            </Link>
+            <span className="h-4 w-px bg-hairline" />
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-accent" />
+              <span className="text-sm font-bold tracking-[0.06em]">ISEVA</span>
+              <span className="hidden rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted sm:inline-block">
+                Day 1 · Voice Loop
+              </span>
+            </div>
+          </div>
+
+          <ThemeToggle />
         </div>
-        <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">
-          /app workspace
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">
-          ISEVA Studio is ready to wire.
-        </h1>
-        <p className="mt-3 text-sm leading-relaxed text-muted">
-          Next step: drop in Feature 1 (Voice Topic Scoper), Feature 2 (Socratic
-          Voice Tutor), and the Sarvam AI API proxy routes.
-        </p>
-        <Link
-          href="/"
-          className="mt-6 inline-flex items-center gap-2 rounded-lg border border-hairline bg-surface-subtle px-4 py-2 text-sm font-medium text-ink transition hover:border-accent"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Homepage
-        </Link>
-      </div>
-    </main>
+      </header>
+
+      <main>
+        <VoiceLoopConsole />
+      </main>
+    </div>
   );
 }

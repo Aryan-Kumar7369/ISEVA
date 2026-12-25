@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
 
   // Verify JSON field names against your current Sarvam Bulbul TTS docs
   const payload: Record<string, string> = { text: clippedText };
-  if (lang) payload.target_language_code = lang;
+  if (lang) payload.language_code = lang;
   if (voice) payload.speaker = voice;
   if (model) payload.model = model;
 
