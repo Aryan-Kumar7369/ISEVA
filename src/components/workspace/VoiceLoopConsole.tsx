@@ -29,6 +29,37 @@ import type {
 const STORAGE_KEY = "iseva-day1-voice-session";
 const MAX_RECORDING_SECONDS = 29;
 
+const STT_LANGUAGE_OPTIONS = [
+  { code: "auto", label: "Auto-detect (All Indian languages)" },
+  { code: "en-IN", label: "English (India)" },
+  { code: "hi-IN", label: "Hindi" },
+  { code: "ta-IN", label: "Tamil" },
+  { code: "te-IN", label: "Telugu" },
+  { code: "kn-IN", label: "Kannada" },
+  { code: "ml-IN", label: "Malayalam" },
+  { code: "mr-IN", label: "Marathi" },
+  { code: "bn-IN", label: "Bengali" },
+  { code: "gu-IN", label: "Gujarati" },
+  { code: "pa-IN", label: "Punjabi" },
+  { code: "od-IN", label: "Odia" },
+];
+
+const TTS_SUPPORTED_LANGUAGES = new Set([
+  "en-IN",
+  "hi-IN",
+  "bn-IN",
+  "gu-IN",
+  "kn-IN",
+  "ml-IN",
+  "mr-IN",
+  "od-IN",
+  "pa-IN",
+  "ta-IN",
+  "te-IN",
+]);
+
+const LOW_CONFIDENCE_THRESHOLD = 0.45;
+
 interface PersistedSession {
   topic: string;
   hintStage: HintLadderStage;
@@ -92,20 +123,32 @@ export function VoiceLoopConsole() {
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [status, setStatus] = useState<VoiceServiceStatus | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [selectedDeviceId, setSelectedDeviceId] = useState("");
+const [sttLanguage, setSttLanguage] = useState("auto");
+const [pendingLowConf, setPendingLowConf] = useState<{
+  transcript: string;
+  languageCode: string | null;
+  languageProbability: number | null;
+} | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
 
   const {
-    isRecording,
-    audioStream,
-    recordingSeconds,
-    permissionError,
-    startRecording,
-    stopRecording,
-    cancelRecording,
-  } = useVoiceRecorder();
+  isRecording,
+  audioStream,
+  recordingSeconds,
+  micLevel,
+  permissionError,
+  devices,
+  lastClipUrl,
+  lastClipStats,
+  clearLastClip,
+  startRecording,
+  stopRecording,
+  cancelRecording,
+} = useVoiceRecorder(selectedDeviceId || undefined);
 
   const stopPlayback = useCallback(() => {
     if (audioRef.current) {
@@ -191,18 +234,23 @@ export function VoiceLoopConsole() {
   }, []);
 
   const playAssistantReply = useCallback(
-    async (text: string) => {
+    async (text: string, detectedLang?: string | null) => {
       if (muted) {
         setPhase("idle");
         return;
       }
+
+      const ttsLang =
+        detectedLang && TTS_SUPPORTED_LANGUAGES.has(detectedLang)
+          ? detectedLang
+          : undefined;
 
       setPhase("tts");
       try {
         const res = await fetch("/api/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text, languageCode: ttsLang }),
         });
         const data = (await res.json()) as TtsApiResponse;
 
@@ -237,17 +285,27 @@ export function VoiceLoopConsole() {
   );
 
   const sendTurnToTutor = useCallback(
-    async (userText: string, requestNextHint = false) => {
+    async (
+      userText: string,
+      requestNextHint = false,
+      meta?: {
+        languageCode?: string | null;
+        languageProbability?: number | null;
+      }
+    ) => {
       const cleaned = userText.trim();
       if (!cleaned) return;
 
       setErrorMsg(null);
       setNoticeMsg(null);
+      setPendingLowConf(null);
 
       const userTurn: VoiceTurn = {
         id: crypto.randomUUID(),
         role: "user",
         content: cleaned,
+        languageCode: meta?.languageCode ?? null,
+        languageProbability: meta?.languageProbability ?? null,
         createdAt: new Date().toISOString(),
       };
 
@@ -293,7 +351,7 @@ export function VoiceLoopConsole() {
         setFailedAttempts(data.failedAttempts);
         if (data.warning) setNoticeMsg(data.warning);
 
-        await playAssistantReply(data.reply);
+        await playAssistantReply(data.reply, meta?.languageCode);
       } catch {
         setErrorMsg("Network error while contacting /api/tutor.");
         setPhase("idle");
@@ -313,7 +371,6 @@ export function VoiceLoopConsole() {
     if (isRecording) {
       const recorded = await stopRecording();
       if (!recorded) {
-        setErrorMsg("Recording was empty. Try holding your thought for at least 1 second.");
         setPhase("idle");
         return;
       }
@@ -321,6 +378,9 @@ export function VoiceLoopConsole() {
       setPhase("stt");
       const formData = new FormData();
       formData.append("audio", recorded.blob, recorded.filename);
+      if (sttLanguage !== "auto") {
+        formData.append("language_code", sttLanguage);
+      }
 
       try {
         const res = await fetch("/api/stt", { method: "POST", body: formData });
@@ -328,10 +388,7 @@ export function VoiceLoopConsole() {
 
         if (!res.ok || !data.transcript) {
           if (data.code === "STT_NOT_CONFIGURED") {
-            setNoticeMsg(
-              data.error ||
-                "Sarvam STT is not configured yet. Type your reply below to test the LLM + TTS loop."
-            );
+            setNoticeMsg(data.error || "Sarvam STT is not configured yet.");
           } else {
             setErrorMsg(data.error || "Could not transcribe audio.");
           }
@@ -339,7 +396,25 @@ export function VoiceLoopConsole() {
           return;
         }
 
-        await sendTurnToTutor(data.transcript, false);
+        const prob =
+          typeof data.languageProbability === "number"
+            ? data.languageProbability
+            : null;
+
+        if (prob !== null && prob < LOW_CONFIDENCE_THRESHOLD) {
+          setPendingLowConf({
+            transcript: data.transcript,
+            languageCode: data.languageCode ?? null,
+            languageProbability: prob,
+          });
+          setPhase("idle");
+          return;
+        }
+
+        await sendTurnToTutor(data.transcript, false, {
+          languageCode: data.languageCode ?? null,
+          languageProbability: prob,
+        });
       } catch {
         setErrorMsg("Network error while contacting /api/stt.");
         setPhase("idle");
@@ -378,6 +453,8 @@ export function VoiceLoopConsole() {
     setErrorMsg(null);
     setNoticeMsg(null);
     removeStorage(STORAGE_KEY);
+    clearLastClip();
+    setPendingLowConf(null);
   };
 
   const handleMicToggleRef = useRef<() => void>(() => {});
@@ -434,10 +511,60 @@ export function VoiceLoopConsole() {
               audioStream={isRecording ? audioStream : null}
             />
             {isRecording && (
-  <p className="font-mono text-xs font-medium text-accent tabular-nums">
-    Recording · {formatTimer(recordingSeconds)} / 00:{MAX_RECORDING_SECONDS}
-  </p>
+  <div className="mt-2 w-full max-w-56">
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
+      <div
+        className="h-full rounded-full bg-accent transition-all duration-75"
+        style={{ width: `${Math.round(micLevel * 100)}%` }}
+      />
+    </div>
+  </div>
 )}
+
+<div className="mt-4 grid w-full gap-2.5">
+  {devices.length > 0 && (
+    <select
+      aria-label="Microphone input"
+      value={selectedDeviceId}
+      onChange={(e) => setSelectedDeviceId(e.target.value)}
+      className="h-9 w-full rounded-lg border border-hairline bg-canvas px-2.5 font-mono text-[11px] text-ink focus:border-accent focus:outline-none"
+    >
+      <option value="">Default Microphone</option>
+      {devices.map((d) => (
+        <option key={d.deviceId} value={d.deviceId}>
+          {d.label}
+        </option>
+      ))}
+    </select>
+  )}
+
+  <select
+    aria-label="Speech language"
+    value={sttLanguage}
+    onChange={(e) => setSttLanguage(e.target.value)}
+    className="h-9 w-full rounded-lg border border-hairline bg-canvas px-2.5 font-mono text-[11px] text-ink focus:border-accent focus:outline-none"
+  >
+    {STT_LANGUAGE_OPTIONS.map((opt) => (
+      <option key={opt.code} value={opt.code}>
+        {opt.label}
+      </option>
+    ))}
+  </select>
+
+  {lastClipUrl && (
+    <div className="rounded-xl border border-hairline bg-canvas p-2.5">
+      <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-muted">
+        <span>Last uploaded WAV</span>
+        {lastClipStats && (
+          <span>
+            {lastClipStats.durationSec}s · peak {lastClipStats.peak}
+          </span>
+        )}
+      </div>
+      <audio controls src={lastClipUrl} className="h-8 w-full" />
+    </div>
+  )}
+</div>
           </div>
 
           {/* Primary Mic Button */}
@@ -611,6 +738,47 @@ export function VoiceLoopConsole() {
                 {noticeMsg}
               </div>
             )}
+            {/* Inside the alerts container */}
+{pendingLowConf && (
+  <div className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2.5 text-xs text-ink">
+    <p>
+      Low-confidence transcript (
+      <span className="font-mono">
+        {pendingLowConf.languageCode ?? "unknown"} ·{" "}
+        {pendingLowConf.languageProbability !== null
+          ? `${Math.round(pendingLowConf.languageProbability * 100)}%`
+          : "?"}
+      </span>
+      ): <strong>&ldquo;{pendingLowConf.transcript}&rdquo;</strong>
+    </p>
+    <p className="mt-1 text-muted">
+      Click Play on &ldquo;Last uploaded WAV&rdquo; to confirm your mic sound is clear.
+    </p>
+    <div className="mt-2 flex gap-2">
+      <button
+        type="button"
+        onClick={() => {
+          const item = pendingLowConf;
+          setPendingLowConf(null);
+          void sendTurnToTutor(item.transcript, false, {
+            languageCode: item.languageCode,
+            languageProbability: item.languageProbability,
+          });
+        }}
+        className="rounded-md bg-ink px-2.5 py-1 font-mono text-[10px] uppercase text-canvas"
+      >
+        Send anyway
+      </button>
+      <button
+        type="button"
+        onClick={() => setPendingLowConf(null)}
+        className="rounded-md border border-hairline bg-surface px-2.5 py-1 font-mono text-[10px] uppercase text-muted hover:text-ink"
+      >
+        Discard
+      </button>
+    </div>
+  </div>
+)}
           </div>
         )}
 
@@ -653,6 +821,15 @@ export function VoiceLoopConsole() {
                       Flagged for retry
                     </span>
                   )}
+                  
+{turn.languageCode && (
+  <span className="rounded bg-surface px-1.5 py-0.5 text-ink">
+    {turn.languageCode}
+    {typeof turn.languageProbability === "number"
+      ? ` · ${Math.round(turn.languageProbability * 100)}%`
+      : ""}
+  </span>
+)}
                 </div>
                 <p>{turn.content}</p>
               </article>

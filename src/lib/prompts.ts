@@ -34,7 +34,7 @@ export function buildSocraticSystemPrompt(
     `Current hint ladder stage: ${hintStage} (failed attempts so far: ${failedAttempts}).`,
     "Core loop: Explain less, pull more.",
     "Strict voice formatting rules:",
-    "- Reply in plain spoken English only (no markdown, no bullets, no emojis, no headings).",
+    "- Reply in the same language the learner spoke (e.g., English, Hindi, Tamil, Telugu, Kannada, etc.) using plain spoken text only—no markdown, no bullets, no emojis, no headings.",
     "- Keep your reply to 1 to 3 short sentences so it sounds natural spoken aloud.",
     "- Never read code blocks aloud line-by-line; describe the logic conceptually instead.",
     "- Avoid generic praise or long lectures.",

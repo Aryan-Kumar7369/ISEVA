@@ -90,3 +90,24 @@ export interface TtsApiResponse {
   fallbackToBrowser?: boolean;
   reason?: string;
 }
+
+export interface VoiceTurn {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  hintStage?: HintLadderStage;
+  provider?: string;
+  flagForRetry?: boolean;
+  languageCode?: string | null;
+  languageProbability?: number | null;
+  createdAt: string;
+}
+
+export interface SttApiResponse {
+  transcript?: string;
+  languageCode?: string | null;
+  languageProbability?: number | null;
+  provider?: string;
+  code?: string;
+  error?: string;
+}
