@@ -40,3 +40,53 @@ export interface FocusSlotConfig {
   durationMinutes: number; // default: 25
   lastTakeaway?: string;
 }
+
+export type VoiceLoopPhase =
+  | "idle"
+  | "recording"
+  | "stt"
+  | "llm"
+  | "tts"
+  | "speaking";
+
+export interface VoiceTurn {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  hintStage?: HintLadderStage;
+  provider?: string;
+  flagForRetry?: boolean;
+  createdAt: string;
+}
+
+export interface VoiceServiceStatus {
+  sttConfigured: boolean;
+  tutorConfigured: boolean;
+  ttsConfigured: boolean;
+  fallbackLlm: "gemini" | "groq" | null;
+  missingSarvamEnv: string[];
+}
+
+export interface SttApiResponse {
+  transcript?: string;
+  provider?: string;
+  code?: string;
+  error?: string;
+}
+
+export interface TutorApiResponse {
+  reply: string;
+  hintStage: HintLadderStage;
+  failedAttempts: number;
+  flagForRetry: boolean;
+  provider: string;
+  warning?: string;
+}
+
+export interface TtsApiResponse {
+  audioBase64: string | null;
+  mimeType?: string;
+  provider: string;
+  fallbackToBrowser?: boolean;
+  reason?: string;
+}
