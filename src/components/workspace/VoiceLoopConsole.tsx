@@ -27,6 +27,7 @@ import type {
 } from "@/types/iseva";
 
 const STORAGE_KEY = "iseva-day1-voice-session";
+const MAX_RECORDING_SECONDS = 29;
 
 interface PersistedSession {
   topic: string;
@@ -379,6 +380,19 @@ export function VoiceLoopConsole() {
     removeStorage(STORAGE_KEY);
   };
 
+  const handleMicToggleRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    handleMicToggleRef.current = () => {
+      void handleMicToggle();
+    };
+  });
+
+  useEffect(() => {
+    if (isRecording && recordingSeconds >= MAX_RECORDING_SECONDS) {
+      handleMicToggleRef.current();
+    }
+  }, [isRecording, recordingSeconds]);
+
   const isBusy = phase === "stt" || phase === "llm" || phase === "tts";
 
   return (
@@ -420,10 +434,10 @@ export function VoiceLoopConsole() {
               audioStream={isRecording ? audioStream : null}
             />
             {isRecording && (
-              <p className="font-mono text-xs font-medium text-accent tabular-nums">
-                Recording · {formatTimer(recordingSeconds)}
-              </p>
-            )}
+  <p className="font-mono text-xs font-medium text-accent tabular-nums">
+    Recording · {formatTimer(recordingSeconds)} / 00:{MAX_RECORDING_SECONDS}
+  </p>
+)}
           </div>
 
           {/* Primary Mic Button */}

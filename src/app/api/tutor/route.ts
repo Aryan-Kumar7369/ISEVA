@@ -4,9 +4,13 @@ import {
   buildSocraticSystemPrompt,
   detectPauseRequest,
 } from "@/lib/prompts";
-import { fetchWithTimeout, getSarvamAuthHeaders } from "@/lib/sarvam";
+import {
+  fetchWithTimeout,
+  formatSarvamError,
+  getSarvamClient,
+  getSarvamModels,
+} from "@/lib/sarvam";
 import type { HintLadderStage } from "@/types/iseva";
-
 
 interface IncomingMessage {
   role: "user" | "assistant";
@@ -31,23 +35,17 @@ const VALID_STAGES = new Set<HintLadderStage>([
 function extractChatText(data: unknown): string {
   if (!data || typeof data !== "object") return "";
   const record = data as Record<string, unknown>;
-
-  // Standard chat-completions shape
   if (Array.isArray(record.choices) && record.choices.length > 0) {
     const first = record.choices[0] as Record<string, unknown>;
     const msg = first.message as Record<string, unknown> | undefined;
     if (typeof msg?.content === "string") return msg.content.trim();
-    if (typeof first.text === "string") return first.text.trim();
   }
-
-  if (typeof record.output_text === "string") return record.output_text.trim();
-  if (typeof record.text === "string") return record.text.trim();
   return "";
 }
 
-async function callChatEndpoint(
+async function callFallbackOpenAiCompat(
   url: string,
-  headers: Record<string, string>,
+  apiKey: string,
   model: string,
   messages: { role: "system" | "user" | "assistant"; content: string }[]
 ): Promise<string> {
@@ -55,24 +53,18 @@ async function callChatEndpoint(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...headers,
+      Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
       model,
       messages,
       temperature: 0.4,
-      max_tokens: 180,
+      max_tokens: 300,
     }),
   });
-
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`HTTP ${res.status}: ${body.slice(0, 200)}`);
-  }
-
-  const data = await res.json();
-  const reply = extractChatText(data);
-  if (!reply) throw new Error("Empty chat completion payload.");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const reply = extractChatText(await res.json());
+  if (!reply) throw new Error("Empty fallback response.");
   return reply;
 }
 
@@ -155,19 +147,26 @@ export async function POST(request: NextRequest) {
 
   const warnings: string[] = [];
 
-  // 1. Primary: Sarvam AI
-  const sarvamHeaders = getSarvamAuthHeaders();
-  const sarvamUrl = process.env.SARVAM_CHAT_URL?.trim();
-  const sarvamModel = process.env.SARVAM_CHAT_MODEL?.trim();
+  // 1. Primary: Official sarvamai SDK (client.chat.completions)
+  const client = getSarvamClient();
+  const { chatModel } = getSarvamModels();
 
-  if (sarvamHeaders && sarvamUrl && sarvamModel) {
+  if (client) {
     try {
-      const reply = await callChatEndpoint(
-        sarvamUrl,
-        sarvamHeaders,
-        sarvamModel,
-        fullMessages
-      );
+      const response = await client.chat.completions({
+        model: chatModel as "sarvam-105b-conversations",
+        messages: fullMessages,
+        temperature: 0.4,
+        max_tokens: 400,
+      });
+
+      const reply = response.choices?.[0]?.message?.content?.trim() ?? "";
+      if (!reply) {
+        throw new Error(
+          `Empty content (finish_reason=${response.choices?.[0]?.finish_reason ?? "unknown"}).`
+        );
+      }
+
       return NextResponse.json({
         reply,
         hintStage: nextStage,
@@ -176,22 +175,23 @@ export async function POST(request: NextRequest) {
         provider: "sarvam",
       });
     } catch (err) {
-      console.error("Sarvam LLM error:", err);
-      warnings.push("Sarvam LLM unavailable; trying fallback.");
+      const mapped = formatSarvamError(err, "Sarvam LLM");
+      console.error("[Tutor error]", mapped.status, mapped.message, err);
+      warnings.push(mapped.message);
     }
   }
 
-  // 2. Backup: Gemini (OpenAI-compatible endpoint)
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  const geminiUrl = process.env.GEMINI_CHAT_URL?.trim();
-  const geminiModel = process.env.GEMINI_MODEL?.trim();
-
-  if (geminiKey && geminiUrl && geminiModel) {
+  // 2. Optional Backup: Gemini (OpenAI-compatible endpoint)
+  if (
+    process.env.GEMINI_API_KEY?.trim() &&
+    process.env.GEMINI_CHAT_URL?.trim() &&
+    process.env.GEMINI_MODEL?.trim()
+  ) {
     try {
-      const reply = await callChatEndpoint(
-        geminiUrl,
-        { Authorization: `Bearer ${geminiKey}` },
-        geminiModel,
+      const reply = await callFallbackOpenAiCompat(
+        process.env.GEMINI_CHAT_URL.trim(),
+        process.env.GEMINI_API_KEY.trim(),
+        process.env.GEMINI_MODEL.trim(),
         fullMessages
       );
       return NextResponse.json({
@@ -203,22 +203,22 @@ export async function POST(request: NextRequest) {
         warning: warnings.join(" ") || undefined,
       });
     } catch (err) {
-      console.error("Gemini fallback error:", err);
+      console.error("[Gemini fallback error]", err);
       warnings.push("Gemini fallback failed.");
     }
   }
 
-  // 3. Backup: Groq (OpenAI-compatible endpoint)
-  const groqKey = process.env.GROQ_API_KEY?.trim();
-  const groqUrl = process.env.GROQ_CHAT_URL?.trim();
-  const groqModel = process.env.GROQ_MODEL?.trim();
-
-  if (groqKey && groqUrl && groqModel) {
+  // 3. Optional Backup: Groq (OpenAI-compatible endpoint)
+  if (
+    process.env.GROQ_API_KEY?.trim() &&
+    process.env.GROQ_CHAT_URL?.trim() &&
+    process.env.GROQ_MODEL?.trim()
+  ) {
     try {
-      const reply = await callChatEndpoint(
-        groqUrl,
-        { Authorization: `Bearer ${groqKey}` },
-        groqModel,
+      const reply = await callFallbackOpenAiCompat(
+        process.env.GROQ_CHAT_URL.trim(),
+        process.env.GROQ_API_KEY.trim(),
+        process.env.GROQ_MODEL.trim(),
         fullMessages
       );
       return NextResponse.json({
@@ -230,12 +230,12 @@ export async function POST(request: NextRequest) {
         warning: warnings.join(" ") || undefined,
       });
     } catch (err) {
-      console.error("Groq fallback error:", err);
+      console.error("[Groq fallback error]", err);
       warnings.push("Groq fallback failed.");
     }
   }
 
-  // 4. Local Day 1 Demo Mode (keeps UI testable without keys)
+  // 4. Local Demo Fallback
   return NextResponse.json({
     reply: buildDemoSocraticReply(topic, nextStage),
     hintStage: nextStage,
@@ -244,6 +244,6 @@ export async function POST(request: NextRequest) {
     provider: "demo-fallback",
     warning:
       warnings.join(" ") ||
-      "No LLM API env vars configured yet — using local Socratic demo mode.",
+      "SARVAM_API_KEY not configured — using local Socratic demo mode.",
   });
 }

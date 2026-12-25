@@ -1,22 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchWithTimeout, getSarvamAuthHeaders } from "@/lib/sarvam";
+import {
+  formatSarvamError,
+  getSarvamClient,
+  getSarvamModels,
+} from "@/lib/sarvam";
 
-const MAX_TTS_CHARS = 1200; // Guardrail: never read long code/lectures aloud
-
-function parseBase64AudioField(raw: string): {
-  audioBase64: string;
-  mimeType: string;
-} {
-  if (raw.startsWith("data:")) {
-    const commaIdx = raw.indexOf(",");
-    if (commaIdx !== -1) {
-      const header = raw.slice(5, commaIdx);
-      const mimeType = header.split(";")[0] || "audio/wav";
-      return { audioBase64: raw.slice(commaIdx + 1), mimeType };
-    }
-  }
-  return { audioBase64: raw, mimeType: "audio/wav" };
-}
+const MAX_TTS_CHARS = 1200; // Guardrail: stay well under Bulbul's 2,500-char REST cap
 
 export async function POST(request: NextRequest) {
   let text = "";
@@ -44,92 +33,54 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const clippedText = text.slice(0, MAX_TTS_CHARS);
-  const authHeaders = getSarvamAuthHeaders();
-  const ttsUrl = process.env.SARVAM_TTS_URL?.trim();
-
-  if (!authHeaders || !ttsUrl) {
+  const client = getSarvamClient();
+  if (!client) {
     return NextResponse.json({
       audioBase64: null,
       fallbackToBrowser: true,
       provider: "browser-fallback",
-      reason: "Sarvam TTS env vars not configured yet.",
+      reason: "SARVAM_API_KEY not configured yet.",
     });
   }
 
-  const lang = languageCode || process.env.SARVAM_LANGUAGE_CODE?.trim();
-  const voice = speaker || process.env.SARVAM_TTS_SPEAKER?.trim();
-  const model = process.env.SARVAM_TTS_MODEL?.trim();
-
-  // Verify JSON field names against your current Sarvam Bulbul TTS docs
-  const payload: Record<string, string> = { text: clippedText };
-  if (lang) payload.language_code = lang;
-  if (voice) payload.speaker = voice;
-  if (model) payload.model = model;
+  const defaults = getSarvamModels();
+  const clippedText = text.slice(0, MAX_TTS_CHARS);
 
   try {
-    const res = await fetchWithTimeout(ttsUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...authHeaders,
-      },
-      body: JSON.stringify(payload),
+    const selectedSpeaker = speaker || defaults.ttsSpeaker;
+
+    const response = await client.textToSpeech.convert({
+      text: clippedText,
+      language_code: (languageCode || defaults.languageCode) as "en-IN",
+      model: defaults.ttsModel as "bulbul:v4-flash",
+      speaker: selectedSpeaker as Parameters<
+        typeof client.textToSpeech.convert
+      >[0]["speaker"],
     });
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      console.error("Sarvam TTS error:", res.status, errText.slice(0, 300));
+    const audioBase64 = response.audios?.[0];
+    if (!audioBase64) {
       return NextResponse.json({
         audioBase64: null,
         fallbackToBrowser: true,
         provider: "browser-fallback",
-        reason: `Sarvam TTS returned HTTP ${res.status}.`,
+        reason: "TTS response did not include audio.",
       });
     }
 
-    const contentType = res.headers.get("content-type") || "";
-    if (contentType.startsWith("audio/")) {
-      const buf = Buffer.from(await res.arrayBuffer());
-      return NextResponse.json({
-        audioBase64: buf.toString("base64"),
-        mimeType: contentType.split(";")[0],
-        provider: "sarvam",
-      });
-    }
-
-    const data = (await res.json()) as Record<string, unknown>;
-    const candidate =
-      Array.isArray(data.audios) && typeof data.audios[0] === "string"
-        ? data.audios[0]
-        : typeof data.audio === "string"
-        ? data.audio
-        : typeof data.audio_base64 === "string"
-        ? data.audio_base64
-        : "";
-
-    if (!candidate) {
-      return NextResponse.json({
-        audioBase64: null,
-        fallbackToBrowser: true,
-        provider: "browser-fallback",
-        reason: "TTS response did not include audio bytes.",
-      });
-    }
-
-    const parsed = parseBase64AudioField(candidate);
     return NextResponse.json({
-      audioBase64: parsed.audioBase64,
-      mimeType: parsed.mimeType,
+      audioBase64,
+      mimeType: "audio/wav",
       provider: "sarvam",
     });
   } catch (err) {
-    console.error("Sarvam TTS fetch error:", err);
+    const mapped = formatSarvamError(err, "Sarvam TTS");
+    console.error("[TTS error]", mapped.status, mapped.message, err);
     return NextResponse.json({
       audioBase64: null,
       fallbackToBrowser: true,
       provider: "browser-fallback",
-      reason: "Unable to reach Sarvam TTS service.",
+      reason: mapped.message,
     });
   }
 }

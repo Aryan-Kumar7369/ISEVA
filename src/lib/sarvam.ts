@@ -1,32 +1,34 @@
+import { SarvamAIClient, SarvamAIError } from "sarvamai";
 import type { VoiceServiceStatus } from "@/types/iseva";
 
-export function getSarvamAuthHeaders(): Record<string, string> | null {
+let cachedClient: SarvamAIClient | null = null;
+let cachedKey = "";
+
+export function getSarvamClient(): SarvamAIClient | null {
   const apiKey = process.env.SARVAM_API_KEY?.trim();
-  const headerName = process.env.SARVAM_AUTH_HEADER?.trim();
-  const prefix = process.env.SARVAM_AUTH_PREFIX?.trim();
+  if (!apiKey) return null;
 
-  if (!apiKey || !headerName) return null;
+  if (!cachedClient || cachedKey !== apiKey) {
+    cachedClient = new SarvamAIClient({ apiSubscriptionKey: apiKey });
+    cachedKey = apiKey;
+  }
+  return cachedClient;
+}
 
+export function getSarvamModels() {
   return {
-    [headerName]: prefix ? `${prefix} ${apiKey}` : apiKey,
+    sttModel: process.env.SARVAM_STT_MODEL?.trim() || "saaras:v4",
+    chatModel:
+      process.env.SARVAM_CHAT_MODEL?.trim() || "sarvam-105b-conversations",
+    ttsModel: process.env.SARVAM_TTS_MODEL?.trim() || "bulbul:v4-flash",
+    ttsSpeaker:
+      process.env.SARVAM_TTS_SPEAKER?.trim() || "simran_en_customer",
+    languageCode: process.env.SARVAM_LANGUAGE_CODE?.trim() || "en-IN",
   };
 }
 
 export function getVoiceServiceStatus(): VoiceServiceStatus {
   const hasKey = Boolean(process.env.SARVAM_API_KEY?.trim());
-  const hasHeader = Boolean(process.env.SARVAM_AUTH_HEADER?.trim());
-  const hasSttUrl = Boolean(process.env.SARVAM_STT_URL?.trim());
-  const hasChatUrl = Boolean(process.env.SARVAM_CHAT_URL?.trim());
-  const hasChatModel = Boolean(process.env.SARVAM_CHAT_MODEL?.trim());
-  const hasTtsUrl = Boolean(process.env.SARVAM_TTS_URL?.trim());
-
-  const missing: string[] = [];
-  if (!hasKey) missing.push("SARVAM_API_KEY");
-  if (!hasHeader) missing.push("SARVAM_AUTH_HEADER");
-  if (!hasSttUrl) missing.push("SARVAM_STT_URL");
-  if (!hasChatUrl) missing.push("SARVAM_CHAT_URL");
-  if (!hasChatModel) missing.push("SARVAM_CHAT_MODEL");
-  if (!hasTtsUrl) missing.push("SARVAM_TTS_URL");
 
   const hasGemini = Boolean(
     process.env.GEMINI_API_KEY?.trim() &&
@@ -40,12 +42,52 @@ export function getVoiceServiceStatus(): VoiceServiceStatus {
   );
 
   return {
-    sttConfigured: hasKey && hasHeader && hasSttUrl,
-    tutorConfigured: hasKey && hasHeader && hasChatUrl && hasChatModel,
-    ttsConfigured: hasKey && hasHeader && hasTtsUrl,
+    sttConfigured: hasKey,
+    tutorConfigured: hasKey,
+    ttsConfigured: hasKey,
     fallbackLlm: hasGemini ? "gemini" : hasGroq ? "groq" : null,
-    missingSarvamEnv: missing,
+    missingSarvamEnv: hasKey ? [] : ["SARVAM_API_KEY"],
   };
+}
+
+export function formatSarvamError(
+  err: unknown,
+  serviceLabel: string
+): { status: number; message: string } {
+  if (err instanceof SarvamAIError) {
+    const code = err.statusCode ?? 502;
+    if (code === 403) {
+      return {
+        status: 403,
+        message: `${serviceLabel} rejected SARVAM_API_KEY (HTTP 403 invalid_api_key_error). Check your key in the Sarvam dashboard.`,
+      };
+    }
+    if (code === 429) {
+      return {
+        status: 429,
+        message: `${serviceLabel} rate limit hit (HTTP 429). Wait a few seconds and try again.`,
+      };
+    }
+    if (code === 413) {
+      return {
+        status: 413,
+        message: `${serviceLabel} clip is too large. Keep turns under 30 seconds.`,
+      };
+    }
+    if (code === 400) {
+      return {
+        status: 400,
+        message: `${serviceLabel} bad request: ${err.message}`,
+      };
+    }
+    return {
+      status: code >= 400 && code < 600 ? code : 502,
+      message: `${serviceLabel} error (HTTP ${code}): ${err.message}`,
+    };
+  }
+
+  const msg = err instanceof Error ? err.message : "Unknown upstream error.";
+  return { status: 502, message: `${serviceLabel} request failed: ${msg}` };
 }
 
 export async function fetchWithTimeout(
