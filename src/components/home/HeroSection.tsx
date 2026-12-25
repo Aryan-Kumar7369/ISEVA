@@ -49,7 +49,7 @@ export function HeroSection() {
       // Pure visual preview fallback for browsers without speech synthesis
       setOrbState("speaking");
       setIsPlayingIntro(true);
-      window.setTimeout(() => {
+      setTimeout(() => {
         setIsPlayingIntro(false);
         setOrbState("idle");
       }, 4500);
@@ -191,7 +191,7 @@ export function HeroSection() {
           transition={{ duration: 0.65, delay: 0.1, ease: "easeOut" }}
           className="flex flex-col items-center justify-center lg:col-span-5"
         >
-          <div className="relative flex w-full max-w-[380px] flex-col items-center rounded-3xl border border-hairline bg-surface p-6 sm:p-8">
+          <div className="relative flex w-full max-w-95 flex-col items-center rounded-3xl border border-hairline bg-surface p-6 sm:p-8">
             <div className="flex w-full items-center justify-between border-b border-hairline pb-3">
               <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
                 Mentor Presence
