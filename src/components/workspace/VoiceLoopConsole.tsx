@@ -79,6 +79,13 @@ interface VoiceLoopConsoleProps {
   onToggleStep?: (stepIndex: number) => void;
 }
 
+interface StoredTutorSession {
+  turns: VoiceTurn[];
+  hintStage: HintLadderStage;
+  failedAttempts: number;
+}
+
+
 const DEFAULT_SESSION: PersistedSession = {
   topic: "Rate Limiting",
   hintStage: "nudge",
@@ -140,12 +147,44 @@ export function VoiceLoopConsole({
   const [status, setStatus] = useState<VoiceServiceStatus | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState("");
-const [sttLanguage, setSttLanguage] = useState("auto");
-const [pendingLowConf, setPendingLowConf] = useState<{
-  transcript: string;
-  languageCode: string | null;
-  languageProbability: number | null;
-} | null>(null);
+  const [sttLanguage, setSttLanguage] = useState("auto");
+  const [pendingLowConf, setPendingLowConf] = useState<{
+    transcript: string;
+    languageCode: string | null;
+    languageProbability: number | null;
+  } | null>(null);
+
+  const storageKey = activeContract
+    ? `iseva-tutor-session:${activeContract.id}`
+    : "iseva-tutor-session:standalone";
+
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const saved = readStorage<StoredTutorSession | null>(storageKey, null);
+      setTurns(Array.isArray(saved?.turns) ? saved.turns : []);
+      setHintStage(saved?.hintStage ?? "nudge");
+      setFailedAttempts(
+        typeof saved?.failedAttempts === "number" ? saved.failedAttempts : 0
+      );
+      setHydratedKey(storageKey);
+    });
+    return () => {
+      active = false;
+    };
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (hydratedKey !== storageKey) return;
+    writeStorage<StoredTutorSession>(storageKey, {
+      turns,
+      hintStage,
+      failedAttempts,
+    });
+  }, [hydratedKey, storageKey, turns, hintStage, failedAttempts]);
 
   const [showContractSteps, setShowContractSteps] = useState(false);
   const effectiveTopic = activeContract?.skillTitle || topic;
@@ -163,19 +202,19 @@ const [pendingLowConf, setPendingLowConf] = useState<{
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
 
   const {
-  isRecording,
-  audioStream,
-  recordingSeconds,
-  micLevel,
-  permissionError,
-  devices,
-  lastClipUrl,
-  lastClipStats,
-  clearLastClip,
-  startRecording,
-  stopRecording,
-  cancelRecording,
-} = useVoiceRecorder(selectedDeviceId || undefined);
+    isRecording,
+    audioStream,
+    recordingSeconds,
+    micLevel,
+    permissionError,
+    devices,
+    lastClipUrl,
+    lastClipStats,
+    clearLastClip,
+    startRecording,
+    stopRecording,
+    cancelRecording,
+  } = useVoiceRecorder(selectedDeviceId || undefined);
 
   const stopPlayback = useCallback(() => {
     if (audioRef.current) {
@@ -480,12 +519,12 @@ const [pendingLowConf, setPendingLowConf] = useState<{
     setFailedAttempts(0);
     setErrorMsg(null);
     setNoticeMsg(null);
-    removeStorage(STORAGE_KEY);
+    removeStorage(storageKey);
     clearLastClip();
     setPendingLowConf(null);
   };
 
-  const handleMicToggleRef = useRef<() => void>(() => {});
+  const handleMicToggleRef = useRef<() => void>(() => { });
   useEffect(() => {
     handleMicToggleRef.current = () => {
       void handleMicToggle();
@@ -524,71 +563,112 @@ const [pendingLowConf, setPendingLowConf] = useState<{
           </div>
 
           {activeContract ? (
-            <div className="mt-3 rounded-xl border border-accent/35 bg-canvas p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
+            <div className="mt-3 w-full rounded-2xl border border-hairline bg-canvas/70 p-4 text-left font-sans normal-case">
+              {/* Row 1: Skill title + Plan toggle */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2">
                   <Lock className="h-3.5 w-3.5 shrink-0 text-accent" />
-                  {activeContract.skillTitle}
-                </span>
+                  <span className="truncate text-sm font-semibold text-ink">
+                    {activeContract.skillTitle}
+                  </span>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => setShowContractSteps((v) => !v)}
-                  className="inline-flex items-center gap-1 font-mono text-[10px] uppercase text-muted hover:text-ink"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-muted transition hover:bg-surface hover:text-ink"
                 >
-                  Plan
-                  {currentStep ? (
-  <div className="mt-2.5 flex items-start justify-between gap-2 border-t border-hairline pt-2.5">
-    <div className="min-w-0">
-      <span
-        className={cn(
-          "inline-block rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider",
-          SKILL_LEVEL_META[currentStep.level].badgeClass
-        )}
-      >
-        Step {currentStepIndex + 1} · {SKILL_LEVEL_META[currentStep.level].label}
-      </span>
-      <p className="mt-1 text-xs leading-relaxed text-ink">
-        {currentStep.title}
-      </p>
-    </div>
-    {onToggleStep && (
-      <button
-        type="button"
-        onClick={() => onToggleStep(currentStepIndex)}
-        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-hairline bg-surface-subtle px-2 font-mono text-[10px] text-ink transition hover:border-accent"
-      >
-        <Check className="h-3 w-3 text-[#10B981]" />
-        Done
-      </button>
-    )}
-  </div>
-) : (
-  contractSteps.length > 0 && (
-    <p className="mt-2 border-t border-hairline pt-2 font-mono text-[10px] text-[#059669] dark:text-[#34D399]">
-      All {contractSteps.length} steps complete — ready for Teach-Back Gate.
-    </p>
-  )
-)}
+                  {contractSteps.length > 0
+                    ? `Plan (${completedStepSet.size}/${contractSteps.length})`
+                    : "Plan"}
+                  {showContractSteps ? (
+                    <ChevronUp className="h-3 w-3" />
+                  ) : (
+                    <ChevronDown className="h-3 w-3" />
+                  )}
                 </button>
               </div>
-              {showContractSteps && (
-                <ol className="mt-2.5 space-y-1.5 border-t border-hairline pt-2.5 text-xs text-muted">
-                  {activeContract.steps.map((s, idx) => (
-                    <li key={idx}>
-                      <span className="font-mono text-accent">{idx + 1}.</span>{" "}
-                      {s}
-                    </li>
-                  ))}
+
+              {/* Row 2: Active step */}
+              {currentStep ? (
+                <div className="mt-3 space-y-2 border-t border-hairline pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={cn(
+                        "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider",
+                        SKILL_LEVEL_META[currentStep.level].badgeClass
+                      )}
+                    >
+                      Step {currentStepIndex + 1} ·{" "}
+                      {SKILL_LEVEL_META[currentStep.level].label}
+                    </span>
+
+                    {onToggleStep && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleStep(currentStepIndex)}
+                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-hairline bg-surface px-2.5 font-mono text-[10px] font-medium text-ink transition hover:border-accent"
+                      >
+                        <Check className="h-3 w-3 text-[#10B981]" />
+                        Mark done
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-[13px] font-normal leading-relaxed text-ink/90">
+                    {currentStep.title}
+                  </p>
+                </div>
+              ) : (
+                contractSteps.length > 0 && (
+                  <p className="mt-3 border-t border-hairline pt-3 text-xs font-medium text-[#059669] dark:text-[#34D399]">
+                    All {contractSteps.length} steps complete — ready for Teach-Back Gate.
+                  </p>
+                )
+              )}
+
+              {/* Collapsible full plan */}
+              {showContractSteps && contractSteps.length > 0 && (
+                <ol className="mt-3 space-y-1.5 border-t border-hairline pt-3">
+                  {contractSteps.map((step, idx) => {
+                    const done = completedStepSet.has(idx);
+                    return (
+                      <li
+                        key={idx}
+                        className="flex items-start gap-2 text-xs leading-relaxed"
+                      >
+                        <span
+                          className={cn(
+                            "mt-0.5 font-mono text-[10px] tabular-nums",
+                            done ? "text-[#10B981]" : "text-muted"
+                          )}
+                        >
+                          {idx + 1}.
+                        </span>
+                        <span
+                          className={cn(
+                            done ? "text-muted line-through" : "text-ink/85"
+                          )}
+                        >
+                          {step.title}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ol>
               )}
+
+              {/* Footer action */}
               {onOpenScoper && (
-                <button
-                  type="button"
-                  onClick={onOpenScoper}
-                  className="mt-2 font-mono text-[10px] uppercase text-accent hover:underline"
-                >
-                  Manage contract →
-                </button>
+                <div className="mt-3 border-t border-hairline pt-2.5">
+                  <button
+                    type="button"
+                    onClick={onOpenScoper}
+                    className="font-mono text-[10px] uppercase tracking-wider text-muted transition hover:text-accent"
+                  >
+                    Manage contract →
+                  </button>
+                </div>
               )}
             </div>
           ) : (
@@ -609,60 +689,60 @@ const [pendingLowConf, setPendingLowConf] = useState<{
               audioStream={isRecording ? audioStream : null}
             />
             {isRecording && (
-  <div className="mt-2 w-full max-w-56">
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
-      <div
-        className="h-full rounded-full bg-accent transition-all duration-75"
-        style={{ width: `${Math.round(micLevel * 100)}%` }}
-      />
-    </div>
-  </div>
-)}
+              <div className="mt-2 w-full max-w-56">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
+                  <div
+                    className="h-full rounded-full bg-accent transition-all duration-75"
+                    style={{ width: `${Math.round(micLevel * 100)}%` }}
+                  />
+                </div>
+              </div>
+            )}
 
-<div className="mt-4 grid w-full gap-2.5">
-  {devices.length > 0 && (
-    <select
-      aria-label="Microphone input"
-      value={selectedDeviceId}
-      onChange={(e) => setSelectedDeviceId(e.target.value)}
-      className="h-9 w-full rounded-lg border border-hairline bg-canvas px-2.5 font-mono text-[11px] text-ink focus:border-accent focus:outline-none"
-    >
-      <option value="">Default Microphone</option>
-      {devices.map((d) => (
-        <option key={d.deviceId} value={d.deviceId}>
-          {d.label}
-        </option>
-      ))}
-    </select>
-  )}
+            <div className="mt-4 grid w-full gap-2.5">
+              {devices.length > 0 && (
+                <select
+                  aria-label="Microphone input"
+                  value={selectedDeviceId}
+                  onChange={(e) => setSelectedDeviceId(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-hairline bg-canvas px-2.5 font-mono text-[11px] text-ink focus:border-accent focus:outline-none"
+                >
+                  <option value="">Default Microphone</option>
+                  {devices.map((d) => (
+                    <option key={d.deviceId} value={d.deviceId}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              )}
 
-  <select
-    aria-label="Speech language"
-    value={sttLanguage}
-    onChange={(e) => setSttLanguage(e.target.value)}
-    className="h-9 w-full rounded-lg border border-hairline bg-canvas px-2.5 font-mono text-[11px] text-ink focus:border-accent focus:outline-none"
-  >
-    {STT_LANGUAGE_OPTIONS.map((opt) => (
-      <option key={opt.code} value={opt.code}>
-        {opt.label}
-      </option>
-    ))}
-  </select>
+              <select
+                aria-label="Speech language"
+                value={sttLanguage}
+                onChange={(e) => setSttLanguage(e.target.value)}
+                className="h-9 w-full rounded-lg border border-hairline bg-canvas px-2.5 font-mono text-[11px] text-ink focus:border-accent focus:outline-none"
+              >
+                {STT_LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
 
-  {lastClipUrl && (
-    <div className="rounded-xl border border-hairline bg-canvas p-2.5">
-      <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-muted">
-        <span>Last uploaded WAV</span>
-        {lastClipStats && (
-          <span>
-            {lastClipStats.durationSec}s · peak {lastClipStats.peak}
-          </span>
-        )}
-      </div>
-      <audio controls src={lastClipUrl} className="h-8 w-full" />
-    </div>
-  )}
-</div>
+              {lastClipUrl && (
+                <div className="rounded-xl border border-hairline bg-canvas p-2.5">
+                  <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-muted">
+                    <span>Last uploaded WAV</span>
+                    {lastClipStats && (
+                      <span>
+                        {lastClipStats.durationSec}s · peak {lastClipStats.peak}
+                      </span>
+                    )}
+                  </div>
+                  <audio controls src={lastClipUrl} className="h-8 w-full" />
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Primary Mic Button */}
@@ -837,46 +917,46 @@ const [pendingLowConf, setPendingLowConf] = useState<{
               </div>
             )}
             {/* Inside the alerts container */}
-{pendingLowConf && (
-  <div className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2.5 text-xs text-ink">
-    <p>
-      Low-confidence transcript (
-      <span className="font-mono">
-        {pendingLowConf.languageCode ?? "unknown"} ·{" "}
-        {pendingLowConf.languageProbability !== null
-          ? `${Math.round(pendingLowConf.languageProbability * 100)}%`
-          : "?"}
-      </span>
-      ): <strong>&ldquo;{pendingLowConf.transcript}&rdquo;</strong>
-    </p>
-    <p className="mt-1 text-muted">
-      Click Play on &ldquo;Last uploaded WAV&rdquo; to confirm your mic sound is clear.
-    </p>
-    <div className="mt-2 flex gap-2">
-      <button
-        type="button"
-        onClick={() => {
-          const item = pendingLowConf;
-          setPendingLowConf(null);
-          void sendTurnToTutor(item.transcript, false, {
-            languageCode: item.languageCode,
-            languageProbability: item.languageProbability,
-          });
-        }}
-        className="rounded-md bg-ink px-2.5 py-1 font-mono text-[10px] uppercase text-canvas"
-      >
-        Send anyway
-      </button>
-      <button
-        type="button"
-        onClick={() => setPendingLowConf(null)}
-        className="rounded-md border border-hairline bg-surface px-2.5 py-1 font-mono text-[10px] uppercase text-muted hover:text-ink"
-      >
-        Discard
-      </button>
-    </div>
-  </div>
-)}
+            {pendingLowConf && (
+              <div className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2.5 text-xs text-ink">
+                <p>
+                  Low-confidence transcript (
+                  <span className="font-mono">
+                    {pendingLowConf.languageCode ?? "unknown"} ·{" "}
+                    {pendingLowConf.languageProbability !== null
+                      ? `${Math.round(pendingLowConf.languageProbability * 100)}%`
+                      : "?"}
+                  </span>
+                  ): <strong>&ldquo;{pendingLowConf.transcript}&rdquo;</strong>
+                </p>
+                <p className="mt-1 text-muted">
+                  Click Play on &ldquo;Last uploaded WAV&rdquo; to confirm your mic sound is clear.
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const item = pendingLowConf;
+                      setPendingLowConf(null);
+                      void sendTurnToTutor(item.transcript, false, {
+                        languageCode: item.languageCode,
+                        languageProbability: item.languageProbability,
+                      });
+                    }}
+                    className="rounded-md bg-ink px-2.5 py-1 font-mono text-[10px] uppercase text-canvas"
+                  >
+                    Send anyway
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingLowConf(null)}
+                    className="rounded-md border border-hairline bg-surface px-2.5 py-1 font-mono text-[10px] uppercase text-muted hover:text-ink"
+                  >
+                    Discard
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -919,15 +999,15 @@ const [pendingLowConf, setPendingLowConf] = useState<{
                       Flagged for retry
                     </span>
                   )}
-                  
-{turn.languageCode && (
-  <span className="rounded bg-surface px-1.5 py-0.5 text-ink">
-    {turn.languageCode}
-    {typeof turn.languageProbability === "number"
-      ? ` · ${Math.round(turn.languageProbability * 100)}%`
-      : ""}
-  </span>
-)}
+
+                  {turn.languageCode && (
+                    <span className="rounded bg-surface px-1.5 py-0.5 text-ink">
+                      {turn.languageCode}
+                      {typeof turn.languageProbability === "number"
+                        ? ` · ${Math.round(turn.languageProbability * 100)}%`
+                        : ""}
+                    </span>
+                  )}
                 </div>
                 <p>{turn.content}</p>
               </article>

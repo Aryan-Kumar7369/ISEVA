@@ -90,6 +90,9 @@ export function WorkspaceShell() {
   };
 
   const handleAbandonActive = () => {
+    if (activeContract) {
+      removeStorage(`iseva-tutor-session:${activeContract.id}`);
+    }
     setActiveContract(null);
   };
 
@@ -106,6 +109,7 @@ export function WorkspaceShell() {
   };
 
   const handleDeletePaused = (contractId: string) => {
+    removeStorage(`iseva-tutor-session:${contractId}`);
     setPausedContracts((prev) => prev.filter((c) => c.id !== contractId));
   };
 
@@ -188,12 +192,14 @@ export function WorkspaceShell() {
           />
         ) : (
           <VoiceLoopConsole
-          activeContract={activeContract}
-          onOpenScoper={() => setTab("scope")}
-          onToggleStep={handleToggleStep}
-        />
+            key={activeContract?.id ?? "standalone"}
+            activeContract={activeContract}
+            onOpenScoper={() => setTab("scope")}
+            onToggleStep={handleToggleStep}
+          />
         )}
       </main>
     </div>
   );
+
 }
