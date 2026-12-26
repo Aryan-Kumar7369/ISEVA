@@ -119,7 +119,7 @@ export function HeroSection() {
           </div>
 
           <h1 className="mt-6 text-4xl font-bold leading-[1.08] tracking-[-0.03em] text-ink sm:text-5xl lg:text-[3.65rem]">
-            Stop watching tutorials. Master one engineering skill out loud.
+            Stop watching endless tutorials. Master one engineering skill out loud.
           </h1>
 
           <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
