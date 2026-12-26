@@ -111,3 +111,25 @@ export interface SttApiResponse {
   code?: string;
   error?: string;
 }
+
+export interface MicroContract {
+  id: string;
+  requestedTopic?: string;
+  skillTitle: string;
+  summary: string;
+  narrowingNote?: string;
+  steps: string[];
+  completedSteps?: number[];
+  estimatedSessions: number;
+  locked: boolean;
+  masteryStatus: "active" | "passed" | "paused";
+  source?: "sarvam" | "preset-fallback";
+  createdAt: string;
+}
+
+export interface ScopeApiResponse {
+  contract: MicroContract;
+  provider: string;
+  usedFallback: boolean;
+  warning?: string;
+}
