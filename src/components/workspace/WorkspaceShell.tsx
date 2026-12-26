@@ -59,6 +59,7 @@ export function WorkspaceShell() {
   }, [hydrated, pausedContracts]);
 
   const handleSetActiveContract = (contract: MicroContract) => {
+    removeStorage(`iseva-tutor-session:${contract.id}`);
     setActiveContract(contract);
   };
 
