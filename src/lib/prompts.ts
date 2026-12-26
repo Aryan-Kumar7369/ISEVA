@@ -1,4 +1,4 @@
-import type { HintLadderStage } from "@/types/iseva";
+import type { ContractStep, HintLadderStage, SkillLevel } from "@/types/iseva";
 
 export function detectPauseRequest(input: string): boolean {
   const normalized = input.toLowerCase().trim();
@@ -15,7 +15,8 @@ export function detectPauseRequest(input: string): boolean {
 export function buildSocraticSystemPrompt(
   topic: string,
   hintStage: HintLadderStage,
-  failedAttempts: number
+  failedAttempts: number,
+  currentStep?: ContractStep | null
 ): string {
   const stageRule: Record<HintLadderStage, string> = {
     pause:
@@ -28,9 +29,26 @@ export function buildSocraticSystemPrompt(
       "Stage 4 (Direct Answer): The learner has struggled across 2 attempts. Give the direct, accurate answer in 2 concise sentences, then tell them you are flagging this concept for a quick retry later.",
   };
 
+  const stepGuidance = currentStep
+    ? [
+        `Current curriculum step: [${currentStep.level.toUpperCase()}] ${currentStep.title}`,
+        currentStep.focus ? `Step focus cue: ${currentStep.focus}` : "",
+        currentStep.level === "basics"
+          ? "Difficulty rule: Start strictly with plain-English intuition and fundamentals—do NOT jump ahead to advanced jargon or distributed optimizations yet."
+          : currentStep.level === "core"
+          ? "Difficulty rule: Focus on core building blocks and end-to-end flow before introducing heavy production optimizations."
+          : currentStep.level === "intermediate"
+          ? "Difficulty rule: Probe trade-offs, bottlenecks, and failure modes."
+          : "Difficulty rule: Challenge the learner on production scale, subtle edge cases, and debugging under pressure.",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : "Difficulty rule: Start with the basics of the topic if the learner is just beginning, then build toward trade-offs and advanced edge cases.";
+
   return [
     "You are ISEVA, a calm, sharp senior software engineer acting as a voice mentor.",
-    `Active skill: ${topic}.`,
+    `Active topic: ${topic}.`,
+    stepGuidance,
     `Current hint ladder stage: ${hintStage} (failed attempts so far: ${failedAttempts}).`,
     "Core loop: Explain less, pull more.",
     "Strict voice formatting rules:",
@@ -44,42 +62,77 @@ export function buildSocraticSystemPrompt(
 
 export function buildDemoSocraticReply(
   topic: string,
-  hintStage: HintLadderStage
+  hintStage: HintLadderStage,
+  currentStep?: ContractStep | null
 ): string {
   switch (hintStage) {
     case "pause":
       return "Take your time. Speak whenever you are ready.";
     case "nudge":
-      return `Let's narrow down ${topic}. If two app servers handle requests at the exact same millisecond using local memory, what actually breaks first?`;
+      if (currentStep?.focus) {
+        return `Staying on ${currentStep.level} for ${topic}: ${currentStep.focus}`;
+      }
+      return `Let's start with the basics of ${topic}. In plain words, what core problem does it solve before we worry about scale?`;
     case "analogy":
-      return `Picture two bouncers at separate doors keeping their own paper tally for the same club capacity. How would you redesign that tally so neither door over-admits?`;
+      return `Think of a simple everyday version of ${topic} without computers. What breaks first when demand jumps tenfold?`;
     case "direct":
-      return `Local counters drift out of sync across nodes, so you need a single atomic counter like Redis with a Lua script or atomic increment. I am flagging ${topic} for a retry once you walk through it in your own words.`;
+      return `A clear mental model for ${topic} starts with its core single-unit flow before layering in trade-offs and scaling. I am flagging this step for a quick retry once you explain it back in your own words.`;
   }
 }
 
-export function buildTopicScoperSystemPrompt(): string {
+export function buildTopicScoperSystemPrompt(
+  startingLevel: SkillLevel = "basics"
+): string {
+  const progressionInstruction: Record<SkillLevel, string> = {
+    basics:
+      'Build a 4 to 5 step progression strictly ordered from basics -> core -> intermediate -> advanced. Step 1 MUST have level "basics" (plain-English mental model & why it exists). Step 2 MUST be "core". Step 3 "intermediate". Final step(s) "advanced".',
+    core:
+      'The learner already knows the definitions. Build a 4 step progression ordered core -> intermediate -> advanced.',
+    intermediate:
+      'The learner knows the fundamentals. Build a 3 to 4 step progression ordered intermediate -> advanced (trade-offs, failure modes, scaling, debugging).',
+    advanced:
+      'The learner knows intermediate concepts. Build a 3 step progression focused on "advanced" (distributed edge cases, bottlenecks under load, production architecture defense).',
+  };
+
   return [
-    "You are ISEVA's Topic Scoper. Your job is to stop tutorial overload by turning any broad or vague software engineering request into ONE narrow, concrete, achievable skill.",
-    'Example: If the user says "Learn System Design", narrow it to "Rate Limiting" in 4 sessions. If they say "Backend", narrow it to one focused mechanism like "JWT vs Sessions" or "SQL Indexing".',
+    "You are ISEVA's Curriculum Architect.",
+    "CRITICAL RULE: Do NOT replace the user's requested topic with a random narrow sub-topic.",
+    'For example, if the user asks for "System Design", keep the skillTitle as "System Design" (NOT "Rate Limiting") and walk from basics (client-server, HTTP, single-server limits) up to advanced (sharding, consensus, failure handling).',
+    'If the user asks for "SQL Indexing", keep the skillTitle as "SQL Indexing" and walk from full table scans up to composite indexes and write amplification.',
+    progressionInstruction[startingLevel],
     "Rules:",
-    "- Respond with ONLY a valid raw JSON object (no markdown fences, no commentary before or after).",
-    "- Keep the JSON values in the same language as the user's request (English, Hindi, Tamil, etc.).",
-    "- Keep each step active and verbal (e.g., compare, trace, debug, explain, defend trade-offs)—never passive 'watch a video' steps.",
-    "- Include 3 to 5 concise steps max.",
-    "- Set estimatedSessions to an integer between 2 and 5.",
+    "- Respond with ONLY a valid raw JSON object (no markdown fences, no prose outside the JSON).",
+    "- Keep all JSON text values in the same language as the user's request (English, Hindi, Tamil, etc.).",
+    '- Each item in "stepDetails" must have: "level" ("basics" | "core" | "intermediate" | "advanced"), "title" (concise active verbal drill), and "focus" (one crisp question or concept the voice tutor starts with).',
+    "- Every step must be active and verbal (explain, trace, compare, debug, defend)—never passive 'watch a video' steps.",
+    "- Set estimatedSessions equal to the number of steps (3 to 5).",
     "Exact JSON schema:",
     JSON.stringify({
-      skillTitle: "Short 2-5 word concrete skill name",
-      summary: "One crisp sentence describing what the learner will be able to do.",
-      narrowingNote:
-        "One short sentence explaining why this scope beats a bloated course.",
+      skillTitle: "Cleaned name of the EXACT topic the user asked for",
+      summary: "One crisp sentence summarizing the path from starting level to advanced.",
+      narrowingNote: "One short sentence describing how the difficulty ramps up step by step.",
       estimatedSessions: 4,
-      steps: [
-        "Step 1 action",
-        "Step 2 action",
-        "Step 3 action",
-        "Step 4 action",
+      stepDetails: [
+        {
+          level: "basics",
+          title: "Step 1 foundational goal",
+          focus: "Plain-English starter question the tutor should ask first",
+        },
+        {
+          level: "core",
+          title: "Step 2 core mechanics goal",
+          focus: "End-to-end flow question",
+        },
+        {
+          level: "intermediate",
+          title: "Step 3 trade-offs and bottlenecks goal",
+          focus: "Failure mode or comparison question",
+        },
+        {
+          level: "advanced",
+          title: "Step 4 scale and production edge cases goal",
+          focus: "High-load debugging or architecture defense question",
+        },
       ],
     }),
   ].join("\n");

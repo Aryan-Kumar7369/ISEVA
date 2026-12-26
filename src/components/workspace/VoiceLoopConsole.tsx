@@ -10,6 +10,9 @@ import {
   Square,
   Volume2,
   VolumeX,
+  ChevronDown,
+  ChevronUp,
+  Lock
 } from "lucide-react";
 import { VoiceOrb } from "@/components/ui/VoiceOrb";
 import { useVoiceRecorder } from "@/hooks/useVoiceRecorder";
@@ -24,6 +27,7 @@ import type {
   VoiceLoopPhase,
   VoiceServiceStatus,
   VoiceTurn,
+  MicroContract,
 } from "@/types/iseva";
 
 const STORAGE_KEY = "iseva-day1-voice-session";
@@ -65,6 +69,11 @@ interface PersistedSession {
   hintStage: HintLadderStage;
   failedAttempts: number;
   turns: VoiceTurn[];
+}
+
+interface VoiceLoopConsoleProps {
+  activeContract?: MicroContract | null;
+  onOpenScoper?: () => void;
 }
 
 const DEFAULT_SESSION: PersistedSession = {
@@ -111,7 +120,10 @@ function formatTimer(seconds: number): string {
   return `${m}:${s}`;
 }
 
-export function VoiceLoopConsole() {
+export function VoiceLoopConsole({
+  activeContract = null,
+  onOpenScoper,
+}: VoiceLoopConsoleProps) {
   const [phase, setPhase] = useState<VoiceLoopPhase>("idle");
   const [topic, setTopic] = useState(DEFAULT_SESSION.topic);
   const [hintStage, setHintStage] = useState<HintLadderStage>("nudge");
@@ -130,6 +142,9 @@ const [pendingLowConf, setPendingLowConf] = useState<{
   languageCode: string | null;
   languageProbability: number | null;
 } | null>(null);
+
+  const [showContractSteps, setShowContractSteps] = useState(false);
+  const effectiveTopic = activeContract?.skillTitle || topic;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
@@ -318,7 +333,7 @@ const [pendingLowConf, setPendingLowConf] = useState<{
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            topic,
+            topic: effectiveTopic,
             hintStage,
             failedAttempts,
             requestNextHint,
@@ -357,7 +372,7 @@ const [pendingLowConf, setPendingLowConf] = useState<{
         setPhase("idle");
       }
     },
-    [turns, topic, hintStage, failedAttempts, playAssistantReply]
+    [turns, effectiveTopic, hintStage, failedAttempts, playAssistantReply]
   );
 
   const handleMicToggle = async () => {
@@ -495,14 +510,56 @@ const [pendingLowConf, setPendingLowConf] = useState<{
             </span>
           </div>
 
-          <input
-            id="iseva-topic-input"
-            type="text"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            className="mt-3 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2 text-sm font-semibold text-ink focus:border-accent focus:outline-none"
-            placeholder="e.g., Rate Limiting"
-          />
+          {activeContract ? (
+            <div className="mt-3 rounded-xl border border-accent/35 bg-canvas p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-accent" />
+                  {activeContract.skillTitle}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowContractSteps((v) => !v)}
+                  className="inline-flex items-center gap-1 font-mono text-[10px] uppercase text-muted hover:text-ink"
+                >
+                  Plan
+                  {showContractSteps ? (
+                    <ChevronUp className="h-3 w-3" />
+                  ) : (
+                    <ChevronDown className="h-3 w-3" />
+                  )}
+                </button>
+              </div>
+              {showContractSteps && (
+                <ol className="mt-2.5 space-y-1.5 border-t border-hairline pt-2.5 text-xs text-muted">
+                  {activeContract.steps.map((s, idx) => (
+                    <li key={idx}>
+                      <span className="font-mono text-accent">{idx + 1}.</span>{" "}
+                      {s}
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {onOpenScoper && (
+                <button
+                  type="button"
+                  onClick={onOpenScoper}
+                  className="mt-2 font-mono text-[10px] uppercase text-accent hover:underline"
+                >
+                  Manage contract →
+                </button>
+              )}
+            </div>
+          ) : (
+            <input
+              id="iseva-topic-input"
+              type="text"
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              className="mt-3 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2 text-sm font-semibold text-ink focus:border-accent focus:outline-none"
+              placeholder="e.g., Rate Limiting"
+            />
+          )}
 
           <div className="my-3 flex flex-col items-center justify-center">
             <VoiceOrb
@@ -792,7 +849,7 @@ const [pendingLowConf, setPendingLowConf] = useState<{
               <p className="mt-2 max-w-md text-sm leading-relaxed text-muted">
                 Tap <strong className="text-ink">Tap to Speak</strong> (or type
                 below) and explain how you would design{" "}
-                <strong className="text-ink">{topic}</strong>—or say{" "}
+                <strong className="text-ink">{effectiveTopic}</strong>—or say{" "}
                 <span className="font-mono text-ink">&ldquo;let me think&rdquo;</span>{" "}
                 to test Pause Tolerance.
               </p>

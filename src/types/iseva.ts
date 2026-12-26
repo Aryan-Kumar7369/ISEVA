@@ -112,13 +112,23 @@ export interface SttApiResponse {
   error?: string;
 }
 
+export type SkillLevel = "basics" | "core" | "intermediate" | "advanced";
+
+export interface ContractStep {
+  level: SkillLevel;
+  title: string;
+  focus: string;
+}
+
 export interface MicroContract {
   id: string;
   requestedTopic?: string;
   skillTitle: string;
   summary: string;
   narrowingNote?: string;
+  startingLevel?: SkillLevel;
   steps: string[];
+  stepDetails?: ContractStep[];
   completedSteps?: number[];
   estimatedSessions: number;
   locked: boolean;
