@@ -238,44 +238,6 @@ export function VoiceLoopConsole({
     setPhase((p) => (p === "speaking" ? "idle" : p));
   }, []);
 
-  // Load persisted session and server configuration status
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
-      const saved = readStorage<PersistedSession>(STORAGE_KEY, DEFAULT_SESSION);
-      setTopic(saved.topic || DEFAULT_SESSION.topic);
-      setHintStage(saved.hintStage || "nudge");
-      setFailedAttempts(saved.failedAttempts || 0);
-      setTurns(Array.isArray(saved.turns) ? saved.turns : []);
-      setHydrated(true);
-    });
-
-    fetch("/api/voice-status")
-      .then((res) => res.json())
-      .then((data: VoiceServiceStatus) => {
-        if (active) setStatus(data);
-      })
-      .catch(() => {
-        // Non-fatal diagnostic check
-      });
-
-    return () => {
-      active = false;
-      stopPlayback();
-    };
-  }, [stopPlayback]);
-
-  // Persist changes to LocalStorage
-  useEffect(() => {
-    if (!hydrated) return;
-    writeStorage<PersistedSession>(STORAGE_KEY, {
-      topic,
-      hintStage,
-      failedAttempts,
-      turns,
-    });
-  }, [hydrated, topic, hintStage, failedAttempts, turns]);
 
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
