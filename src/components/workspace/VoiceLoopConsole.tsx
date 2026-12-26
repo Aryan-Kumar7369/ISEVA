@@ -194,8 +194,12 @@ export function VoiceLoopConsole({
   const currentStepIndex = contractSteps.findIndex(
     (_, idx) => !completedStepSet.has(idx)
   );
-  const currentStep =
-    currentStepIndex >= 0 ? contractSteps[currentStepIndex] : null;
+  const currentStep = currentStepIndex >= 0 ? contractSteps[currentStepIndex] : null;
+
+  const openingQuestion = currentStep
+    ? currentStep.focus ||
+    `Let's start with ${SKILL_LEVEL_META[currentStep.level].label.toLowerCase()}: ${currentStep.title}`
+    : `In your own words, what problem does ${effectiveTopic} solve?`;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
@@ -967,13 +971,25 @@ export function VoiceLoopConsole({
               <p className="font-mono text-xs uppercase tracking-wider text-muted">
                 Ready for turn 1
               </p>
-              <p className="mt-2 max-w-md text-sm leading-relaxed text-muted">
-                Tap <strong className="text-ink">Tap to Speak</strong> (or type
-                below) and explain how you would design{" "}
-                <strong className="text-ink">{effectiveTopic}</strong>—or say{" "}
-                <span className="font-mono text-ink">&ldquo;let me think&rdquo;</span>{" "}
-                to test Pause Tolerance.
-              </p>
+              <div className="mt-3 max-w-md space-y-3">
+                <p className="text-sm font-medium leading-relaxed text-ink">
+                  &ldquo;{openingQuestion}&rdquo;
+                </p>
+                <p className="text-xs leading-relaxed text-muted">
+                  Click <strong className="text-ink">Tap to Speak</strong> (or type below)
+                  to answer in your own words—or say{" "}
+                  <span className="font-mono text-ink">&ldquo;I&rsquo;m not sure&rdquo;</span>{" "}
+                  for a hint.
+                </p>
+                <button
+                  type="button"
+                  disabled={muted || phase !== "idle"}
+                  onClick={() => void playAssistantReply(openingQuestion)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-hairline bg-surface-subtle px-3 font-mono text-[10px] uppercase tracking-wider text-ink transition hover:border-accent disabled:opacity-45"
+                >
+                  Read question aloud
+                </button>
+              </div>
             </div>
           ) : (
             turns.map((turn) => (
