@@ -188,9 +188,10 @@ export function WorkspaceShell() {
           />
         ) : (
           <VoiceLoopConsole
-            activeContract={activeContract}
-            onOpenScoper={() => setTab("scope")}
-          />
+          activeContract={activeContract}
+          onOpenScoper={() => setTab("scope")}
+          onToggleStep={handleToggleStep}
+        />
         )}
       </main>
     </div>

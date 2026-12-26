@@ -12,10 +12,12 @@ import {
   VolumeX,
   ChevronDown,
   ChevronUp,
-  Lock
+  Lock,
+  Check,
 } from "lucide-react";
 import { VoiceOrb } from "@/components/ui/VoiceOrb";
 import { useVoiceRecorder } from "@/hooks/useVoiceRecorder";
+import { getStepDetails, SKILL_LEVEL_META } from "@/lib/presets";
 import { readStorage, removeStorage, writeStorage } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type {
@@ -74,6 +76,7 @@ interface PersistedSession {
 interface VoiceLoopConsoleProps {
   activeContract?: MicroContract | null;
   onOpenScoper?: () => void;
+  onToggleStep?: (stepIndex: number) => void;
 }
 
 const DEFAULT_SESSION: PersistedSession = {
@@ -123,6 +126,7 @@ function formatTimer(seconds: number): string {
 export function VoiceLoopConsole({
   activeContract = null,
   onOpenScoper,
+  onToggleStep,
 }: VoiceLoopConsoleProps) {
   const [phase, setPhase] = useState<VoiceLoopPhase>("idle");
   const [topic, setTopic] = useState(DEFAULT_SESSION.topic);
@@ -145,6 +149,14 @@ const [pendingLowConf, setPendingLowConf] = useState<{
 
   const [showContractSteps, setShowContractSteps] = useState(false);
   const effectiveTopic = activeContract?.skillTitle || topic;
+
+  const contractSteps = activeContract ? getStepDetails(activeContract) : [];
+  const completedStepSet = new Set(activeContract?.completedSteps ?? []);
+  const currentStepIndex = contractSteps.findIndex(
+    (_, idx) => !completedStepSet.has(idx)
+  );
+  const currentStep =
+    currentStepIndex >= 0 ? contractSteps[currentStepIndex] : null;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
@@ -334,6 +346,7 @@ const [pendingLowConf, setPendingLowConf] = useState<{
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             topic: effectiveTopic,
+            currentStep,
             hintStage,
             failedAttempts,
             requestNextHint,
@@ -372,7 +385,7 @@ const [pendingLowConf, setPendingLowConf] = useState<{
         setPhase("idle");
       }
     },
-    [turns, effectiveTopic, hintStage, failedAttempts, playAssistantReply]
+    [turns, effectiveTopic, currentStep, hintStage, failedAttempts, playAssistantReply]
   );
 
   const handleMicToggle = async () => {
@@ -523,11 +536,39 @@ const [pendingLowConf, setPendingLowConf] = useState<{
                   className="inline-flex items-center gap-1 font-mono text-[10px] uppercase text-muted hover:text-ink"
                 >
                   Plan
-                  {showContractSteps ? (
-                    <ChevronUp className="h-3 w-3" />
-                  ) : (
-                    <ChevronDown className="h-3 w-3" />
-                  )}
+                  {currentStep ? (
+  <div className="mt-2.5 flex items-start justify-between gap-2 border-t border-hairline pt-2.5">
+    <div className="min-w-0">
+      <span
+        className={cn(
+          "inline-block rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider",
+          SKILL_LEVEL_META[currentStep.level].badgeClass
+        )}
+      >
+        Step {currentStepIndex + 1} · {SKILL_LEVEL_META[currentStep.level].label}
+      </span>
+      <p className="mt-1 text-xs leading-relaxed text-ink">
+        {currentStep.title}
+      </p>
+    </div>
+    {onToggleStep && (
+      <button
+        type="button"
+        onClick={() => onToggleStep(currentStepIndex)}
+        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-hairline bg-surface-subtle px-2 font-mono text-[10px] text-ink transition hover:border-accent"
+      >
+        <Check className="h-3 w-3 text-[#10B981]" />
+        Done
+      </button>
+    )}
+  </div>
+) : (
+  contractSteps.length > 0 && (
+    <p className="mt-2 border-t border-hairline pt-2 font-mono text-[10px] text-[#059669] dark:text-[#34D399]">
+      All {contractSteps.length} steps complete — ready for Teach-Back Gate.
+    </p>
+  )
+)}
                 </button>
               </div>
               {showContractSteps && (

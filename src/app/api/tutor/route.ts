@@ -10,7 +10,7 @@ import {
   getSarvamClient,
   getSarvamModels,
 } from "@/lib/sarvam";
-import type { HintLadderStage } from "@/types/iseva";
+import type { ContractStep, HintLadderStage, SkillLevel } from "@/types/iseva";
 
 interface IncomingMessage {
   role: "user" | "assistant";
@@ -23,6 +23,7 @@ interface TutorRequestBody {
   hintStage?: unknown;
   failedAttempts?: unknown;
   requestNextHint?: unknown;
+  currentStep?: unknown;
 }
 
 const VALID_STAGES = new Set<HintLadderStage>([
@@ -134,12 +135,33 @@ export async function POST(request: NextRequest) {
     nextStage = "nudge";
   }
 
-  const flagForRetry = nextStage === "direct";
-  const systemPrompt = buildSocraticSystemPrompt(
-    topic,
-    nextStage,
-    failedAttempts
-  );
+let currentStep: ContractStep | null = null;
+if (raw.currentStep && typeof raw.currentStep === "object") {
+  const rec = raw.currentStep as Record<string, unknown>;
+  const title =
+    typeof rec.title === "string" ? rec.title.trim().slice(0, 180) : "";
+  const levelRaw =
+    typeof rec.level === "string" ? rec.level.trim().toLowerCase() : "basics";
+  const level: SkillLevel =
+    levelRaw === "basics" ||
+    levelRaw === "core" ||
+    levelRaw === "intermediate" ||
+    levelRaw === "advanced"
+      ? levelRaw
+      : "basics";
+  const focus =
+    typeof rec.focus === "string" ? rec.focus.trim().slice(0, 220) : "";
+  if (title) currentStep = { level, title, focus };
+}
+
+const flagForRetry = nextStage === "direct";
+const systemPrompt = buildSocraticSystemPrompt(
+  topic,
+  nextStage,
+  failedAttempts,
+  currentStep
+);
+
   const fullMessages: {
     role: "system" | "user" | "assistant";
     content: string;
@@ -181,63 +203,11 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // 2. Optional Backup: Gemini (OpenAI-compatible endpoint)
-  if (
-    process.env.GEMINI_API_KEY?.trim() &&
-    process.env.GEMINI_CHAT_URL?.trim() &&
-    process.env.GEMINI_MODEL?.trim()
-  ) {
-    try {
-      const reply = await callFallbackOpenAiCompat(
-        process.env.GEMINI_CHAT_URL.trim(),
-        process.env.GEMINI_API_KEY.trim(),
-        process.env.GEMINI_MODEL.trim(),
-        fullMessages
-      );
-      return NextResponse.json({
-        reply,
-        hintStage: nextStage,
-        failedAttempts,
-        flagForRetry,
-        provider: "gemini",
-        warning: warnings.join(" ") || undefined,
-      });
-    } catch (err) {
-      console.error("[Gemini fallback error]", err);
-      warnings.push("Gemini fallback failed.");
-    }
-  }
 
-  // 3. Optional Backup: Groq (OpenAI-compatible endpoint)
-  if (
-    process.env.GROQ_API_KEY?.trim() &&
-    process.env.GROQ_CHAT_URL?.trim() &&
-    process.env.GROQ_MODEL?.trim()
-  ) {
-    try {
-      const reply = await callFallbackOpenAiCompat(
-        process.env.GROQ_CHAT_URL.trim(),
-        process.env.GROQ_API_KEY.trim(),
-        process.env.GROQ_MODEL.trim(),
-        fullMessages
-      );
-      return NextResponse.json({
-        reply,
-        hintStage: nextStage,
-        failedAttempts,
-        flagForRetry,
-        provider: "groq",
-        warning: warnings.join(" ") || undefined,
-      });
-    } catch (err) {
-      console.error("[Groq fallback error]", err);
-      warnings.push("Groq fallback failed.");
-    }
-  }
 
-  // 4. Local Demo Fallback
+  // Local Demo Fallback
   return NextResponse.json({
-    reply: buildDemoSocraticReply(topic, nextStage),
+    reply: buildDemoSocraticReply(topic, nextStage, currentStep),
     hintStage: nextStage,
     failedAttempts,
     flagForRetry,
