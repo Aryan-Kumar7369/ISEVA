@@ -143,3 +143,42 @@ export interface ScopeApiResponse {
   usedFallback: boolean;
   warning?: string;
 }
+
+export type TeachBackStatus = "pass" | "retry" | "hint";
+
+export interface TeachBackRubricScore {
+  score: number;
+  maxScore: number;
+  label: string;
+  confidence: number;
+  probabilities: Record<string, number>;
+}
+
+export interface TeachBackApiResponse {
+  verdict: TeachBackStatus;
+  probabilities: Record<TeachBackStatus, number>;
+  topProbability: number;
+  passProbability: number;
+  isUncertain: boolean;
+  rubric: {
+    clarity: TeachBackRubricScore;
+    accuracy: TeachBackRubricScore;
+    completeness: TeachBackRubricScore;
+  };
+  feedbackBullets: string[];
+  followUpQuestion: string;
+  scorerProvider: "sarvam-prism" | "sarvam-105b-fallback" | "local-fallback";
+  feedbackProvider: "sarvam" | "prism-rubric-fallback" | "local-fallback";
+  inputTokens?: number;
+  languageCode?: string | null;
+  warning?: string;
+}
+
+export interface TeachBackAttempt {
+  id: string;
+  topic: string;
+  explanation: string;
+  languageCode: string | null;
+  result: TeachBackApiResponse;
+  createdAt: string;
+}

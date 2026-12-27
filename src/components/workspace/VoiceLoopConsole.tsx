@@ -32,7 +32,7 @@ import type {
   MicroContract,
 } from "@/types/iseva";
 
-const STORAGE_KEY = "iseva-day1-voice-session";
+
 const MAX_RECORDING_SECONDS = 29;
 
 const STT_LANGUAGE_OPTIONS = [
@@ -77,6 +77,7 @@ interface VoiceLoopConsoleProps {
   activeContract?: MicroContract | null;
   onOpenScoper?: () => void;
   onToggleStep?: (stepIndex: number) => void;
+  onOpenTeachBack?: () => void;
 }
 
 interface StoredTutorSession {
@@ -134,6 +135,7 @@ export function VoiceLoopConsole({
   activeContract = null,
   onOpenScoper,
   onToggleStep,
+  onOpenTeachBack,
 }: VoiceLoopConsoleProps) {
   const [phase, setPhase] = useState<VoiceLoopPhase>("idle");
   const [topic, setTopic] = useState(DEFAULT_SESSION.topic);
@@ -626,7 +628,7 @@ export function VoiceLoopConsole({
 
               {/* Footer action */}
               {onOpenScoper && (
-                <div className="mt-3 border-t border-hairline pt-2.5">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2.5">
                   <button
                     type="button"
                     onClick={onOpenScoper}
@@ -634,6 +636,15 @@ export function VoiceLoopConsole({
                   >
                     Manage contract →
                   </button>
+                  {onOpenTeachBack && (
+                    <button
+                      type="button"
+                      onClick={onOpenTeachBack}
+                      className="font-mono text-[10px] font-medium uppercase tracking-wider text-accent transition hover:underline"
+                    >
+                      Test My Understanding →
+                    </button>
+                  )}
                 </div>
               )}
             </div>

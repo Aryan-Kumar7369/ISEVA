@@ -137,3 +137,52 @@ export function buildTopicScoperSystemPrompt(
     }),
   ].join("\n");
 }
+
+export function buildTeachBackFeedbackPrompt(params: {
+  topic: string;
+  verdict: "pass" | "retry" | "hint";
+  clarityScore: number;
+  accuracyScore: number;
+  completenessScore: number;
+  clarityLabel: string;
+  accuracyLabel: string;
+  completenessLabel: string;
+  expectedSteps: string[];
+}): string {
+  const verdictRule =
+    params.verdict === "pass"
+      ? "The calibrated grader PASSED the learner. Point out one concrete strength they nailed and one deeper edge case to sharpen next."
+      : params.verdict === "hint"
+      ? "The calibrated grader returned HINT (confused, off-topic, or too thin). Point out the core missing piece gently and give one concrete mental hook to restart from."
+      : "The calibrated grader returned RETRY. Pinpoint the exact gap or inaccuracy holding them back without giving a full textbook lecture.";
+
+  const stepContext =
+    params.expectedSteps.length > 0
+      ? `Curriculum checkpoints for reference:\n${params.expectedSteps
+          .map((s, i) => `${i + 1}. ${s}`)
+          .join("\n")}`
+      : "No fixed step checklist—judge core intuition, accuracy, and key trade-off.";
+
+  return [
+    "You are ISEVA's Skeptical Staff Engineer running a Feynman Teach-Back review.",
+    `Topic: ${params.topic}`,
+    stepContext,
+    `Calibrated Sarvam Prism verdict: ${params.verdict.toUpperCase()}.`,
+    `Rubric (0 to 3 scale): Clarity ${params.clarityScore.toFixed(1)} (${params.clarityLabel}), Accuracy ${params.accuracyScore.toFixed(1)} (${params.accuracyLabel}), Completeness ${params.completenessScore.toFixed(1)} (${params.completenessLabel}).`,
+    verdictRule,
+    "Rules:",
+    "- Respond with ONLY a valid raw JSON object (no markdown fences, no prose outside JSON).",
+    "- Write ALL JSON values in the same language the learner used in their explanation (English, Hindi, Tamil, Telugu, etc.) while keeping engineering terms in English where natural.",
+    "- Never contradict the calibrated verdict above.",
+    "- Give EXACTLY 2 short, specific feedback bullets (1 concise sentence each, max 24 words per bullet).",
+    "- Give 1 sharp spoken followUpQuestion (max 24 words) a skeptical reviewer would ask next.",
+    "Exact JSON schema:",
+    JSON.stringify({
+      feedbackBullets: [
+        "Specific strength or gap bullet 1",
+        "Specific actionable improvement or edge case bullet 2",
+      ],
+      followUpQuestion: "One sharp reviewer follow-up question",
+    }),
+  ].join("\n");
+}

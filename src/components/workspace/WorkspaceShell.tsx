@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Lock, Mic, Target } from "lucide-react";
+import { ArrowLeft, Lock, Mic, ShieldCheck, Target } from "lucide-react";
+import { TeachBackPanel } from "@/components/workspace/teach-back/TeachBackPanel";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TopicScoperPanel } from "@/components/workspace/topic-scoper/TopicScoperPanel";
 import { VoiceLoopConsole } from "@/components/workspace/VoiceLoopConsole";
@@ -13,7 +14,7 @@ import type { MicroContract } from "@/types/iseva";
 const ACTIVE_CONTRACT_KEY = "iseva-active-contract";
 const PAUSED_CONTRACTS_KEY = "iseva-paused-contracts";
 
-type WorkspaceTab = "scope" | "tutor";
+type WorkspaceTab = "scope" | "tutor" | "teach-back";
 
 export function WorkspaceShell() {
   const [tab, setTab] = useState<WorkspaceTab>("scope");
@@ -93,8 +94,20 @@ export function WorkspaceShell() {
   const handleAbandonActive = () => {
     if (activeContract) {
       removeStorage(`iseva-tutor-session:${activeContract.id}`);
+      removeStorage(`iseva-teach-back:${activeContract.id}`);
     }
     setActiveContract(null);
+  };
+
+  const handleContractPassed = (contractId: string) => {
+    setActiveContract((prev) => {
+      if (!prev || prev.id !== contractId) return prev;
+      return {
+        ...prev,
+        locked: false,
+        masteryStatus: "passed",
+      };
+    });
   };
 
   const handleResumePaused = (contractId: string) => {
@@ -111,6 +124,7 @@ export function WorkspaceShell() {
 
   const handleDeletePaused = (contractId: string) => {
     removeStorage(`iseva-tutor-session:${contractId}`);
+    removeStorage(`iseva-teach-back:${contractId}`);
     setPausedContracts((prev) => prev.filter((c) => c.id !== contractId));
   };
 
@@ -164,6 +178,20 @@ export function WorkspaceShell() {
               <Mic className="h-3.5 w-3.5" />
               Voice Tutor
             </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("teach-back")}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 font-mono text-[11px] font-medium uppercase tracking-wide transition",
+                tab === "teach-back"
+                  ? "border border-hairline bg-surface text-ink"
+                  : "text-muted hover:text-ink"
+              )}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Teach-Back
+            </button>
           </nav>
 
           <div className="flex items-center gap-2.5">
@@ -179,26 +207,36 @@ export function WorkspaceShell() {
       </header>
 
       <main>
-        {tab === "scope" ? (
-          <TopicScoperPanel
-            activeContract={activeContract}
-            pausedContracts={pausedContracts}
-            onSetActiveContract={handleSetActiveContract}
-            onToggleStep={handleToggleStep}
-            onPauseActive={handlePauseActive}
-            onAbandonActive={handleAbandonActive}
-            onResumePaused={handleResumePaused}
-            onDeletePaused={handleDeletePaused}
-            onStartDrilling={() => setTab("tutor")}
-          />
-        ) : (
-          <VoiceLoopConsole
-            key={activeContract?.id ?? "standalone"}
-            activeContract={activeContract}
-            onOpenScoper={() => setTab("scope")}
-            onToggleStep={handleToggleStep}
-          />
-        )}
+        <main>
+          {tab === "scope" ? (
+            <TopicScoperPanel
+              activeContract={activeContract}
+              pausedContracts={pausedContracts}
+              onSetActiveContract={handleSetActiveContract}
+              onToggleStep={handleToggleStep}
+              onPauseActive={handlePauseActive}
+              onAbandonActive={handleAbandonActive}
+              onResumePaused={handleResumePaused}
+              onDeletePaused={handleDeletePaused}
+              onStartDrilling={() => setTab("tutor")}
+            />
+          ) : tab === "tutor" ? (
+            <VoiceLoopConsole
+              key={activeContract?.id ?? "standalone"}
+              activeContract={activeContract}
+              onOpenScoper={() => setTab("scope")}
+              onOpenTeachBack={() => setTab("teach-back")}
+              onToggleStep={handleToggleStep}
+            />
+          ) : (
+            <TeachBackPanel
+              key={activeContract?.id ?? "standalone"}
+              activeContract={activeContract}
+              onContractPassed={handleContractPassed}
+              onScopeNextTopic={() => setTab("scope")}
+            />
+          )}
+        </main>
       </main>
     </div>
   );
