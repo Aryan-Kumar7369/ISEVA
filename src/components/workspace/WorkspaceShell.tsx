@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Lock, Mic, ShieldCheck, Target } from "lucide-react";
+import { ArrowLeft, Flame, Lock, Mic, ShieldCheck, Target } from "lucide-react";
+import { IncidentRoleplayPanel } from "@/components/workspace/incident/IncidentRoleplayPanel";
 import { TeachBackPanel } from "@/components/workspace/teach-back/TeachBackPanel";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TopicScoperPanel } from "@/components/workspace/topic-scoper/TopicScoperPanel";
@@ -14,7 +15,7 @@ import type { MicroContract } from "@/types/iseva";
 const ACTIVE_CONTRACT_KEY = "iseva-active-contract";
 const PAUSED_CONTRACTS_KEY = "iseva-paused-contracts";
 
-type WorkspaceTab = "scope" | "tutor" | "teach-back";
+type WorkspaceTab = "scope" | "tutor" | "teach-back" | "incident";
 
 export function WorkspaceShell() {
   const [tab, setTab] = useState<WorkspaceTab>("scope");
@@ -192,6 +193,20 @@ export function WorkspaceShell() {
               <ShieldCheck className="h-3.5 w-3.5" />
               Teach-Back
             </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("incident")}
+              className={cn(
+                "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 font-mono text-[11px] font-medium uppercase tracking-wide whitespace-nowrap transition",
+                tab === "incident"
+                  ? "border border-hairline bg-surface text-ink"
+                  : "text-muted hover:text-ink"
+              )}
+            >
+              <Flame className="h-3.5 w-3.5" />
+              Incident Lab
+            </button>
           </nav>
 
           <div className="flex items-center gap-2.5">
@@ -228,13 +243,15 @@ export function WorkspaceShell() {
               onOpenTeachBack={() => setTab("teach-back")}
               onToggleStep={handleToggleStep}
             />
-          ) : (
+          ) : tab === "teach-back" ? (
             <TeachBackPanel
               key={activeContract?.id ?? "standalone"}
               activeContract={activeContract}
               onContractPassed={handleContractPassed}
               onScopeNextTopic={() => setTab("scope")}
             />
+          ) : (
+            <IncidentRoleplayPanel />
           )}
         </main>
       </main>

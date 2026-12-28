@@ -19,13 +19,13 @@ export interface TeachBackVerdict {
   retryPrompt?: string;
 }
 
-export interface IncidentScenario {
-  id: string;
-  title: string;
-  severity: "SEV-1" | "SEV-2";
-  openingPrompt: string;
-  clues: { trigger: string; logLine: string }[];
-}
+// export interface IncidentScenario {
+//   id: string;
+//   title: string;
+//   severity: "SEV-1" | "SEV-2";
+//   openingPrompt: string;
+//   clues: { trigger: string; logLine: string }[];
+// }
 
 export interface PredictStep {
   id: string;
@@ -181,4 +181,71 @@ export interface TeachBackAttempt {
   languageCode: string | null;
   result: TeachBackApiResponse;
   createdAt: string;
+}
+
+export type IncidentSeverity = "SEV-1" | "SEV-2";
+export type IncidentDifficulty = "Core" | "Senior" | "Staff";
+export type IncidentClueSource =
+  | "Logs"
+  | "Metrics"
+  | "Deploy"
+  | "Database"
+  | "Infra"
+  | "Config";
+
+export interface IncidentClue {
+  id: string;
+  source: IncidentClueSource;
+  label: string;
+  detail: string;
+  isRootCause?: boolean;
+  keywords?: string[];
+}
+
+export interface IncidentScenario {
+  id: string;
+  title: string;
+  role: string;
+  severity: IncidentSeverity;
+  difficulty: IncidentDifficulty;
+  durationMinutes: number;
+  alertTime: string;
+  summary: string;
+  openingLine: string;
+  initialSymptoms: string[];
+  clues: IncidentClue[];
+  rootCause: string;
+  expectedChecks: string[];
+  resolutionSummary: string;
+  isCustom?: boolean;
+}
+
+export interface IncidentMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  revealedClueIds?: string[];
+  languageCode?: string | null;
+  createdAt: string;
+}
+
+export interface IncidentReview {
+  outcome: "resolved" | "partial" | "incomplete";
+  score: number;
+  summary: string;
+  strengths: string[];
+  missedChecks: string[];
+  rootCauseNote: string;
+  processBreakdown: {
+    triage: number;
+    hypothesis: number;
+    mitigation: number;
+    verification: number;
+  };
+}
+
+export interface IncidentTurnResponse {
+  reply: string;
+  revealedClueIds: string[];
+  rootCauseIdentified: boolean;
 }
