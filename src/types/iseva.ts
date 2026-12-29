@@ -27,13 +27,13 @@ export interface TeachBackVerdict {
 //   clues: { trigger: string; logLine: string }[];
 // }
 
-export interface PredictStep {
-  id: string;
-  label: string;
-  question: string;
-  diagramSnippet: string;
-  revealExplanation: string;
-}
+// export interface PredictStep {
+//   id: string;
+//   label: string;
+//   question: string;
+//   diagramSnippet: string;
+//   revealExplanation: string;
+// }
 
 export interface FocusSlotConfig {
   startTimeHHMM: string; // e.g., "20:00"
@@ -278,4 +278,66 @@ export interface FocusCompletedEntry {
   durationMinutes: number;
   takeaway: string;
   completedAt: string;
+}
+
+export type PredictVisualMode = "diagram" | "code";
+export type PredictDifficulty = "Core" | "Senior" | "Staff";
+
+export interface PredictDiagramNode {
+  id: string;
+  label: string;
+  sublabel?: string;
+  x: number; // center x inside 640x240 viewBox
+  y: number; // center y inside 640x240 viewBox
+}
+
+export interface PredictDiagramEdge {
+  from: string;
+  to: string;
+  label?: string;
+  dashed?: boolean;
+}
+
+export interface PredictDiagramState {
+  activeNodeIds?: string[];
+  successNodeIds?: string[];
+  dangerNodeIds?: string[];
+  hiddenNodeIds?: string[];
+  activeEdgeKeys?: string[]; // format: "from->to"
+  dangerEdgeKeys?: string[]; // format: "from->to"
+  badgeText?: string;
+}
+
+export interface PredictStep {
+  id: string;
+  title: string;
+  prompt: string;
+  hint?: string;
+  revealAnswer: string;
+  revealDetail: string;
+  keyTakeaway: string;
+  codeSnippet?: string;
+  codeLanguage?: string;
+  codeHighlightLines?: number[]; // 1-indexed
+  diagramState?: PredictDiagramState;
+}
+
+export interface PredictDeck {
+  id: string;
+  title: string;
+  category: string;
+  difficulty: PredictDifficulty;
+  summary: string;
+  visualMode: PredictVisualMode;
+  nodes?: PredictDiagramNode[];
+  edges?: PredictDiagramEdge[];
+  steps: PredictStep[];
+  isCustom?: boolean;
+}
+
+export interface PredictDeckProgress {
+  currentStepIdx: number;
+  revealedStepIds: string[];
+  predictions: Record<string, string>;
+  completedAt?: string | null;
 }

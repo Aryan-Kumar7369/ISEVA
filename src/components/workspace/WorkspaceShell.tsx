@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Clock, Flame, Lock, Mic, ShieldCheck, Target } from "lucide-react";
+import { ArrowLeft, Clock, Flame, Lock, Mic, ShieldCheck, Target, Layers } from "lucide-react";
+import { PredictRevealPanel } from "@/components/workspace/predict/PredictRevealPanel";
 import { FocusSlotPanel } from "@/components/workspace/focus/FocusSlotPanel";
 import { IncidentRoleplayPanel } from "@/components/workspace/incident/IncidentRoleplayPanel";
 import { TeachBackPanel } from "@/components/workspace/teach-back/TeachBackPanel";
@@ -16,7 +17,7 @@ import type { MicroContract } from "@/types/iseva";
 const ACTIVE_CONTRACT_KEY = "iseva-active-contract";
 const PAUSED_CONTRACTS_KEY = "iseva-paused-contracts";
 
-type WorkspaceTab = "scope" | "tutor" | "teach-back" | "incident" | "focus";
+type WorkspaceTab = "scope" | "tutor" | "teach-back" | "incident" | "focus" | "predict";
 
 export function WorkspaceShell() {
   const [tab, setTab] = useState<WorkspaceTab>("scope");
@@ -222,6 +223,20 @@ export function WorkspaceShell() {
               <Clock className="h-3.5 w-3.5" />
               Focus Slot
             </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("predict")}
+              className={cn(
+                "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 font-mono text-[11px] font-medium uppercase tracking-wide whitespace-nowrap transition",
+                tab === "predict"
+                  ? "border border-hairline bg-surface text-ink"
+                  : "text-muted hover:text-ink"
+              )}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              Predict Lab
+            </button>
           </nav>
 
           <div className="flex items-center gap-2.5">
@@ -265,15 +280,15 @@ export function WorkspaceShell() {
               onContractPassed={handleContractPassed}
               onScopeNextTopic={() => setTab("scope")}
             />
-          ) : tab === "incident" ? (
-            <IncidentRoleplayPanel />
-          ) : (
+          ) : tab === "focus" ? (
             <FocusSlotPanel
               activeContract={activeContract}
               onOpenTutor={() => setTab("tutor")}
               onOpenIncident={() => setTab("incident")}
               onOpenTeachBack={() => setTab("teach-back")}
             />
+          ) : (
+            <PredictRevealPanel />
           )}
         </main>
       </main>
