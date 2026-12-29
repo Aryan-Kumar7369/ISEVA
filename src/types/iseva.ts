@@ -249,3 +249,33 @@ export interface IncidentTurnResponse {
   revealedClueIds: string[];
   rootCauseIdentified: boolean;
 }
+
+export type FocusCadence = "daily" | "weekdays" | "mwf";
+
+export interface FocusScheduleConfig {
+  calendarUid: string;
+  startTime: string; // "HH:MM" in 24-hour local time, e.g. "20:00"
+  durationMinutes: number; // 15 | 25 | 45
+  cadence: FocusCadence;
+  reminderMinutesBefore: number; // 0 | 5 | 10 | 15
+  topic: string;
+  autoStartPrompt: boolean;
+  soundEnabled: boolean;
+}
+
+export interface FocusPhaseDefinition {
+  id: "warmup" | "model" | "practice" | "teachback" | "wrapup";
+  label: string;
+  description: string;
+  seconds: number;
+  targetTab?: "tutor" | "incident" | "teach-back";
+  targetLabel?: string;
+}
+
+export interface FocusCompletedEntry {
+  id: string;
+  topic: string;
+  durationMinutes: number;
+  takeaway: string;
+  completedAt: string;
+}
