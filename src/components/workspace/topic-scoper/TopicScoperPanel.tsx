@@ -250,7 +250,7 @@ export function TopicScoperPanel({
           <div className="flex items-center justify-between border-b border-hairline pb-3">
             <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
               <Target className="h-3.5 w-3.5 text-accent" />
-              Feature 1 · Topic Path
+              Learning Path
             </span>
             <span
               className={cn(
@@ -477,11 +477,11 @@ export function TopicScoperPanel({
                   <span className="rounded border border-hairline bg-canvas px-2 py-0.5 text-muted">
                     {activeContract.startingLevel ?? "basics"} → advanced
                   </span>
-                  {activeContract.source && (
+                  {/* {activeContract.source && (
                     <span className="rounded border border-hairline bg-canvas px-2 py-0.5 text-muted">
                       {activeContract.source}
                     </span>
-                  )}
+                  )} */}
                 </div>
                 <h2 className="mt-3 text-2xl font-bold tracking-tight text-ink">
                   {activeContract.skillTitle}
@@ -658,7 +658,7 @@ export function TopicScoperPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-                Curated Presets (Basics → Advanced)
+                Popular Topics
               </p>
               <h3 className="mt-1 text-base font-semibold text-ink">
                 Start fast with a verified learning ladder

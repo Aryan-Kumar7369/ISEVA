@@ -341,13 +341,13 @@ export function TeachBackPanel({
           setNoticeMsg(
             `Low-confidence audio (${lang ?? "unknown"} · ${Math.round(
               prob * 100
-            )}%). Review your text below, then click Grade with Sarvam Prism.`
+            )}%). Review your text below, then click Check My Understanding.`
           );
           return;
         }
 
         setNoticeMsg(
-          "Transcript ready — add another recording if you want, or click Grade with Sarvam Prism."
+          "Transcript ready — add another recording if you want, or click Check My Understanding."
         );
       } catch {
         setErrorMsg("Network error contacting /api/stt.");
@@ -386,18 +386,18 @@ export function TeachBackPanel({
           <div className="flex items-center justify-between border-b border-hairline pb-3">
             <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
               <ShieldCheck className="h-3.5 w-3.5 text-accent" />
-              Feature 3 · Teach-Back Gate
+              Teach Back Check
             </span>
-            <span className="rounded-md border border-hairline bg-surface-subtle px-2 py-0.5 font-mono text-[10px] uppercase text-muted">
+            {/* <span className="rounded-md border border-hairline bg-surface-subtle px-2 py-0.5 font-mono text-[10px] uppercase text-muted">
               Sarvam Prism
-            </span>
+            </span> */}
           </div>
 
           <h1 className="mt-4 text-xl font-semibold tracking-tight text-ink">
             Test My Understanding
           </h1>
           <p className="mt-1.5 text-sm leading-relaxed text-muted">
-            Roles flip: explain the skill in your own words. Sarvam Prism scores
+            Roles flip: explain the skill in your own words. ISEVA scores
             clarity, accuracy, and completeness with calibrated probabilities.
           </p>
 
@@ -606,12 +606,12 @@ export function TeachBackPanel({
               {isGrading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Scoring with Sarvam Prism...
+                  Scoring...
                 </>
               ) : (
                 <>
                   <ShieldCheck className="h-4 w-4" />
-                  Grade with Sarvam Prism
+                  Check My Understanding
                 </>
               )}
             </button>
@@ -656,14 +656,14 @@ export function TeachBackPanel({
                   >
                     {VERDICT_META[latest.result.verdict].label}
                   </span>
-                  <span className="rounded border border-hairline bg-canvas px-2 py-0.5 text-muted">
+                  {/* <span className="rounded border border-hairline bg-canvas px-2 py-0.5 text-muted">
                     {latest.result.scorerProvider}
                   </span>
                   {typeof latest.result.inputTokens === "number" && (
                     <span className="rounded border border-hairline bg-canvas px-2 py-0.5 text-muted tabular-nums">
                       {latest.result.inputTokens} in · 0 out tok
                     </span>
-                  )}
+                  )} */}
                 </div>
                 <h2 className="mt-3 text-xl font-bold tracking-tight text-ink">
                   {latest.topic}
@@ -793,9 +793,9 @@ export function TeachBackPanel({
 
             {/* 2 Specific Feedback Bullets */}
             <div className="mt-5">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
+              {/* <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
                 Reviewer Feedback ({latest.result.feedbackProvider})
-              </p>
+              </p> */}
               <ul className="mt-2.5 space-y-2">
                 {latest.result.feedbackBullets.map((bullet, idx) => (
                   <li
@@ -869,7 +869,7 @@ export function TeachBackPanel({
               Ready for your Teach-Back check
             </p>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">
-              Record or type your explanation on the left. Sarvam Prism will
+              Record or type your explanation on the left. ISEVA will
               return calibrated Pass / Retry / Hint probabilities, rubric scores,
               and 2 concrete reviewer bullets.
             </p>

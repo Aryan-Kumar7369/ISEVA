@@ -1016,7 +1016,7 @@ export function VoiceLoopConsole({
               value={typedInput}
               onChange={(e) => setTypedInput(e.target.value)}
               disabled={isBusy}
-              placeholder="Or type a turn to test LLM + TTS without a mic..."
+              placeholder="Or type your answer here..."
               className="h-11 flex-1 rounded-xl border border-hairline bg-canvas px-3.5 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-50"
             />
             <button
